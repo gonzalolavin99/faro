@@ -22,7 +22,9 @@
     "test:coverage": "vitest run --coverage",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
     "dev": "npm run dev -w @faro/server",
-    "db:migrate": "npm run migrate -w @faro/server"
+    "db:migrate": "npm run migrate -w @faro/server",
+    "demo": "npm run start -w @faro/demo --",
+    "project:create": "npm run project:create -w @faro/server --"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

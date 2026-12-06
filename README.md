@@ -2,7 +2,7 @@
 
 Small, self-hosted **error tracking** for Node and browser apps: SDKs capture exceptions with context and breadcrumbs, the server groups them into issues, de-minifies stacks with source maps, and alerts on new issues, regressions and spikes. One Node service + PostgreSQL (Redis optional). No external services.
 
-> **Status: early development** (milestone M1). Full design and task backlog: [`docs/PLAN.md`](docs/PLAN.md).
+> **Status: early development** — milestone M3 reached: an app with the Node SDK sends errors that are grouped into issues. Full design and task backlog: [`docs/PLAN.md`](docs/PLAN.md).
 > Not affiliated with Grafana Faro.
 
 ## Planned features
@@ -31,10 +31,16 @@ Requires Node ≥ 22 and PostgreSQL ≥ 15 (Redis 7 optional).
 ```bash
 npm ci
 cp apps/server/.env.example apps/server/.env   # set FARO_DATABASE_URL
-npm run db:migrate
-npm run dev            # server (ingest, worker, API and dashboard roles)
+npm run dev                                    # server: ingest, worker, API (migrates on boot)
+
+# in another terminal: create a project and send the demo's errors
+npm run project:create -- --slug demo --root "$PWD"   # prints FARO_DSN=…
+FARO_DSN=<printed dsn> npm run demo                    # or: npm run demo -- crash
+
 npm run check          # format, lint, typecheck, tests
 ```
+
+The issues appear in the `issues` table (the dashboard arrives in milestone M5).
 
 Database tests create throwaway databases through `FARO_TEST_DATABASE_URL` (a role allowed to `CREATE DATABASE`); without it they are skipped locally and required in CI.
 

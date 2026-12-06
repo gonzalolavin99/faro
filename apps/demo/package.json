@@ -1,0 +1,14 @@
+{
+  "name": "@faro/demo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tiny app that throws on purpose, for end-to-end tests and docs",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@faro/sdk-node": "*"
+  }
+}
