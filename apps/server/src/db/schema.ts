@@ -1,12 +1,157 @@
-import type { Generated } from 'kysely';
+import type { ColumnType, Generated } from 'kysely';
 
-/** Kysely table types. Extended by every migration that adds tables (FA-07+). */
+/** Kysely table types, kept in sync with src/migrations by hand (checked by tests). */
+
+type Timestamp = ColumnType<Date, Date | string, Date | string>;
+type DefaultTimestamp = ColumnType<Date, Date | string | undefined, Date | string>;
+/** bigint columns come back from `pg` as strings to avoid precision loss. */
+type Id = ColumnType<string, never, never>;
+type BigIntRef = ColumnType<string, string | number | bigint, string | number | bigint>;
+type Counter = ColumnType<string, string | number | bigint | undefined, string | number | bigint>;
+type Json<T = unknown> = ColumnType<T, string | T, string | T>;
+
 export interface FaroMetaTable {
   key: string;
   value: string;
   updated_at: Generated<Date>;
 }
 
+export interface ProjectSettings {
+  allowedOrigins?: string[];
+  sampleRate?: number;
+  rateLimitPerMinute?: number;
+  retentionDays?: number;
+  roots?: string[];
+}
+
+export interface ProjectsTable {
+  id: Id;
+  slug: string;
+  name: string;
+  settings: ColumnType<
+    ProjectSettings,
+    ProjectSettings | string | undefined,
+    ProjectSettings | string
+  >;
+  created_at: DefaultTimestamp;
+}
+
+export interface ProjectKeysTable {
+  id: Id;
+  project_id: BigIntRef;
+  public_key: string;
+  label: ColumnType<string, string | undefined, string>;
+  created_at: DefaultTimestamp;
+  revoked_at: Timestamp | null;
+}
+
+export interface ApiTokensTable {
+  id: Id;
+  project_id: BigIntRef;
+  token_hash: Buffer;
+  scopes: string[];
+  label: string;
+  created_at: DefaultTimestamp;
+  last_used_at: Timestamp | null;
+  revoked_at: Timestamp | null;
+}
+
+export type IssueStatus = 'unresolved' | 'resolved' | 'ignored';
+export type IssueLevel = 'fatal' | 'error' | 'warning' | 'info';
+
+export interface IgnoreCondition {
+  untilEvents?: number;
+  untilDate?: string;
+}
+
+export interface IssuesTable {
+  id: Id;
+  project_id: BigIntRef;
+  fingerprint: string;
+  fingerprint_version: number;
+  fingerprint_input: string;
+  type: string;
+  title: string;
+  culprit: string | null;
+  level: IssueLevel;
+  status: ColumnType<IssueStatus, IssueStatus | undefined, IssueStatus>;
+  first_seen: Timestamp;
+  last_seen: Timestamp;
+  event_count: Counter;
+  first_release: string | null;
+  last_release: string | null;
+  resolved_in_release: string | null;
+  resolved_at: Timestamp | null;
+  ignored_until: Json<IgnoreCondition> | null;
+  regressed_at: Timestamp | null;
+  assignee_id: BigIntRef | null;
+}
+
+export interface IssueFingerprintsTable {
+  project_id: BigIntRef;
+  fingerprint: string;
+  issue_id: BigIntRef;
+  created_at: DefaultTimestamp;
+}
+
+export interface EventsTable {
+  id: Generated<string>;
+  project_id: BigIntRef;
+  issue_id: BigIntRef;
+  event_id: string;
+  received_at: Timestamp;
+  occurred_at: Timestamp;
+  release: string | null;
+  environment: string | null;
+  level: IssueLevel;
+  payload: Json;
+}
+
+export interface EventDedupeTable {
+  project_id: BigIntRef;
+  event_id: string;
+  received_at: DefaultTimestamp;
+}
+
+export interface IssueCountsHourlyTable {
+  issue_id: BigIntRef;
+  hour: Timestamp;
+  count: number;
+}
+
+export interface IssueTagValuesTable {
+  issue_id: BigIntRef;
+  key: string;
+  value: string;
+  count: Counter;
+  last_seen: Timestamp;
+}
+
+export interface JobsTable {
+  id: Generated<string>;
+  queue: ColumnType<string, string | undefined, string>;
+  kind: string;
+  payload: Json;
+  run_after: DefaultTimestamp;
+  attempts: ColumnType<number, number | undefined, number>;
+  max_attempts: ColumnType<number, number | undefined, number>;
+  locked_until: Timestamp | null;
+  locked_by: string | null;
+  last_error: string | null;
+  dead_at: Timestamp | null;
+  created_at: DefaultTimestamp;
+}
+
 export interface Database {
   faro_meta: FaroMetaTable;
+  projects: ProjectsTable;
+  project_keys: ProjectKeysTable;
+  api_tokens: ApiTokensTable;
+  issues: IssuesTable;
+  issue_fingerprints: IssueFingerprintsTable;
+  events: EventsTable;
+  event_dedupe: EventDedupeTable;
+  issue_counts_hourly: IssueCountsHourlyTable;
+  issue_tag_values: IssueTagValuesTable;
+  jobs: JobsTable;
 }

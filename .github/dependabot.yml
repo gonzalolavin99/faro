@@ -5,6 +5,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # typescript-eslint does not support TypeScript 7 yet (ADR 0001).
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      # Types must match the minimum supported Node version (22), not the latest.
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
     groups:
       dev-dependencies:
         dependency-type: development

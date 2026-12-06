@@ -3,6 +3,10 @@ import { buildApp } from './app.js';
 import type { Config } from './config.js';
 import { createDb, type Db } from './db/index.js';
 import { migrateToLatest } from './db/migrate.js';
+import { ensureEventPartitions } from './db/partitions.js';
+
+/** Days of event partitions kept ready ahead of time (today included). */
+export const PARTITIONS_AHEAD = 4;
 
 export interface RunningServer {
   app: FastifyInstance;
@@ -19,6 +23,8 @@ export async function startServer(config: Config): Promise<RunningServer> {
     if (config.migrateOnBoot) {
       for (const line of await migrateToLatest(db)) app.log.info(line);
     }
+    const created = await ensureEventPartitions(db, new Date(), PARTITIONS_AHEAD);
+    if (created.length > 0) app.log.info({ partitions: created }, 'created event partitions');
     const url = await app.listen({ host: config.host, port: config.port });
     let closing: Promise<void> | undefined;
     const close = (): Promise<void> => {

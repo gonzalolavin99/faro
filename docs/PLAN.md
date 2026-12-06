@@ -317,12 +317,13 @@ issue_counts_hourly(issue_id, hour timestamptz, count int, PRIMARY KEY(issue_id,
 issue_tag_values(issue_id, key, value, count, last_seen, PRIMARY KEY(issue_id, key, value))
 alert_rules(id, project_id, kind, config jsonb, actions jsonb, enabled)
 alert_outbox(id, rule_id, issue_id, payload jsonb, created_at, attempts, next_attempt_at, delivered_at, last_error)
-jobs(id, kind, payload jsonb, run_after, attempts, locked_until, last_error, dead_at)   -- PG queue
+jobs(id, queue, kind, payload jsonb, run_after, attempts, max_attempts, locked_until, locked_by, last_error, dead_at)  -- PG queue
 audit_log(id, user_id, action, target, created_at)                                      -- resolve/ignore/merge/key changes
 ```
 
+- Partitions are keyed on server `received_at` (UTC days), with no DEFAULT partition (ADR 0002); boot and the maintenance job create today + the next 3 days.
 - Partition maintenance job: create the next 3 days' partitions ahead; drop partitions older than retention (project setting, default 30 days, global max). Also prunes `event_dedupe`, `issue_counts_hourly`, delivered `alert_outbox` and finished `jobs`.
-- Indexes: `events(issue_id, received_at desc)`, `issues(project_id, status, last_seen desc)`, `issues USING gin (title gin_trgm_ops)` for search, `jobs(run_after) WHERE locked_until IS NULL`.
+- Indexes: `events(issue_id, received_at desc)`, `issues(project_id, status, last_seen desc, id desc)` (keyset pagination), `issues USING gin (title gin_trgm_ops)` for search, `jobs(queue, run_after) WHERE dead_at IS NULL`.
 - Migrations: forward-only in production (down migrations exist for tests/dev only); every migration must be safe to run while the previous version is serving (expand → migrate → contract).
 
 ---
@@ -428,7 +429,7 @@ One task = one PR titled `FA-xx: …`, tests included, CI green, dependencies me
 | FA-04 | `grouping`: frame normalization + message normalization | FA-03 | Unit tests per rule | ✅ |
 | FA-05 | `grouping`: fingerprint algorithm v1 + grouping corpus (≥ 60 cases) + GROUPING.md | FA-04 | Precision/recall 100 % on corpus; frozen snapshot | ✅ |
 | FA-06 | Server scaffold: Fastify, Zod config, pino, migrations runner, health/ready, test DB harness, graceful shutdown | FA-01 | Migrate up tests; boot fails on bad config | ✅ |
-| FA-07 | Schema: projects, keys, tokens, issues, fingerprints, events (partitioned), dedupe, counts, jobs; ADR 0002 | FA-06 | Partition creation test | ⬜ |
+| FA-07 | Schema: projects, keys, tokens, issues, fingerprints, events (partitioned), dedupe, counts, jobs; ADR 0002 | FA-06 | Partition creation test | ✅ |
 | FA-08 | Queue interface + PG implementation + contract suite; ADR 0003 | FA-06 | Crash/redelivery + dead-letter tests | ⬜ |
 | FA-09 | Ingest endpoint: key auth, CORS, limits, validation, sampling, rate limit, backpressure; ADR 0004 | FA-07, FA-08 | All ingest tests in §12 | ⬜ |
 | FA-10 | Worker: dedupe → normalize → fingerprint → upsert issue + event + hourly counts + tag values; ADR 0005 | FA-05, FA-09 | Concurrency + idempotency tests | ⬜ |
