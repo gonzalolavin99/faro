@@ -1,0 +1,34 @@
+name: Bug report
+description: Something in faro does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include what you expected instead. Do not paste real personal data or secrets.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the server with …
+        2. Send the event …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: faro version / commit
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [server, worker, dashboard, sdk-node, sdk-browser, cli, docs, other]
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment
+      description: Node version, OS, PostgreSQL/Redis versions, browser.

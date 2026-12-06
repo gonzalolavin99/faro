@@ -421,7 +421,7 @@ One task = one PR titled `FA-xx: …`, tests included, CI green, dependencies me
 
 | ID | Task | Depends | Acceptance criteria | Status |
 |---|---|---|---|---|
-| FA-00 | Repo governance: issue/PR templates, CODEOWNERS, SECURITY.md, CODE_OF_CONDUCT, Dependabot, ADR template | — | Files present; PR template mirrors CONTRIBUTING DoD | ⬜ |
+| FA-00 | Repo governance: issue/PR templates, CODEOWNERS, SECURITY.md, CODE_OF_CONDUCT, Dependabot, ADR template | — | Files present; PR template mirrors CONTRIBUTING DoD | ✅ |
 | FA-01 | Monorepo scaffold, TS strict, ESLint + Prettier, vitest, CI (Node 22/24) with PG + Redis services, ADR 0001 | FA-00 | `lint`, `typecheck`, `test`, `build` pass in CI | ⬜ |
 | FA-02 | `protocol`: Zod schema v1, limits, `normalizeEvent`, `scrub`, types, PROTOCOL.md | FA-01 | Valid/invalid fixture tests; scrub property test | ⬜ |
 | FA-03 | `grouping`: stack parsers (V8, Firefox/Safari) + corpus | FA-02 | Parser corpus passes | ⬜ |

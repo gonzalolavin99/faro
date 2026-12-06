@@ -2,7 +2,7 @@
 
 Small, self-hosted **error tracking** for Node and browser apps: SDKs capture exceptions with context and breadcrumbs, the server groups them into issues, de-minifies stacks with source maps, and alerts on new issues, regressions and spikes. One Node service + PostgreSQL (Redis optional). No external services.
 
-> **Status: planning.** Full design and task backlog: [`docs/PLAN.md`](docs/PLAN.md).
+> **Status: early development** (milestone M1). Full design and task backlog: [`docs/PLAN.md`](docs/PLAN.md).
 > Not affiliated with Grafana Faro.
 
 ## Planned features
@@ -26,7 +26,7 @@ app + SDK ──► ingest (Fastify) ──► queue ──► worker: normalize
 
 ## Development
 
-Requires Node ≥ 20 and PostgreSQL ≥ 15 (Redis 7 optional).
+Requires Node ≥ 22 and PostgreSQL ≥ 15 (Redis 7 optional).
 
 ```bash
 npm ci
