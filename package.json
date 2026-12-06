@@ -12,7 +12,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "tsc -b packages/protocol/tsconfig.build.json packages/grouping/tsconfig.build.json",
+    "build": "tsc -b packages/protocol/tsconfig.build.json packages/grouping/tsconfig.build.json && tsc -p apps/server/tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
@@ -20,7 +20,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test"
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
+    "dev": "npm run dev -w @faro/server",
+    "db:migrate": "npm run migrate -w @faro/server"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -31,6 +33,7 @@
     "prettier": "^3.10.2",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
+    "vite": "^8.4.1",
     "vitest": "^5.1.2"
   }
 }

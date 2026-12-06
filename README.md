@@ -30,12 +30,15 @@ Requires Node ≥ 22 and PostgreSQL ≥ 15 (Redis 7 optional).
 
 ```bash
 npm ci
-cp apps/server/.env.example apps/server/.env
+cp apps/server/.env.example apps/server/.env   # set FARO_DATABASE_URL
 npm run db:migrate
-npm run dev            # server + worker + dashboard
-npm run demo           # demo app that throws on purpose
-npm test
+npm run dev            # server (ingest, worker, API and dashboard roles)
+npm run check          # format, lint, typecheck, tests
 ```
+
+Database tests create throwaway databases through `FARO_TEST_DATABASE_URL` (a role allowed to `CREATE DATABASE`); without it they are skipped locally and required in CI.
+
+Progress is tracked in the backlog table of [`docs/PLAN.md` §14](docs/PLAN.md#14-backlog-ready-for-the-agent-factory).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 

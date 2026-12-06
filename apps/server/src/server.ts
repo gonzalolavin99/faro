@@ -1,0 +1,46 @@
+import type { FastifyInstance } from 'fastify';
+import { buildApp } from './app.js';
+import type { Config } from './config.js';
+import { createDb, type Db } from './db/index.js';
+import { migrateToLatest } from './db/migrate.js';
+
+export interface RunningServer {
+  app: FastifyInstance;
+  db: Db;
+  url: string;
+  /** Graceful shutdown: stop accepting requests, drain, close pools. Bounded by the configured timeout. */
+  close(): Promise<void>;
+}
+
+export async function startServer(config: Config): Promise<RunningServer> {
+  const db = createDb(config.databaseUrl, { poolMax: config.dbPoolMax });
+  const app = buildApp({ config, db });
+  try {
+    if (config.migrateOnBoot) {
+      for (const line of await migrateToLatest(db)) app.log.info(line);
+    }
+    const url = await app.listen({ host: config.host, port: config.port });
+    let closing: Promise<void> | undefined;
+    const close = (): Promise<void> => {
+      closing ??= (async () => {
+        let timer: NodeJS.Timeout | undefined;
+        const timeout = new Promise<void>((resolve) => {
+          timer = setTimeout(() => {
+            app.log.warn('shutdown timeout reached, forcing close');
+            resolve();
+          }, config.shutdownTimeoutMs);
+          timer.unref();
+        });
+        await Promise.race([app.close(), timeout]);
+        clearTimeout(timer);
+        await db.destroy();
+      })();
+      return closing;
+    };
+    return { app, db, url, close };
+  } catch (err) {
+    await app.close().catch(() => undefined);
+    await db.destroy().catch(() => undefined);
+    throw err;
+  }
+}

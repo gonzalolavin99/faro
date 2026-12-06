@@ -1,0 +1,80 @@
+import { z } from 'zod';
+
+export const ROLES = ['ingest', 'worker', 'api', 'web'] as const;
+export type Role = (typeof ROLES)[number];
+
+const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
+
+const bool = z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1');
+
+const configSchema = z.object({
+  FARO_DATABASE_URL: z
+    .string({ error: 'is required' })
+    .regex(/^postgres(ql)?:\/\//, 'must be a postgres:// URL'),
+  FARO_REDIS_URL: z
+    .string()
+    .regex(/^rediss?:\/\//, 'must be a redis:// URL')
+    .optional(),
+  FARO_HOST: z.string().default('0.0.0.0'),
+  FARO_PORT: z.coerce.number().int().min(0).max(65_535).default(3000),
+  FARO_PUBLIC_URL: z.url().optional(),
+  FARO_LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+  FARO_ROLES: z
+    .string()
+    .default(ROLES.join(','))
+    .transform((s) =>
+      s
+        .split(',')
+        .map((r) => r.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.enum(ROLES)).min(1, 'needs at least one role')),
+  FARO_MIGRATE_ON_BOOT: bool.default(true),
+  FARO_SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+  FARO_DB_POOL_MAX: z.coerce.number().int().positive().default(10),
+});
+
+export interface Config {
+  databaseUrl: string;
+  redisUrl: string | undefined;
+  host: string;
+  port: number;
+  publicUrl: string | undefined;
+  logLevel: (typeof LOG_LEVELS)[number];
+  roles: ReadonlySet<Role>;
+  migrateOnBoot: boolean;
+  shutdownTimeoutMs: number;
+  dbPoolMax: number;
+}
+
+export class ConfigError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`Invalid configuration:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+    this.name = 'ConfigError';
+  }
+}
+
+/** Validate environment variables. Throws `ConfigError` listing every problem at once. */
+export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
+  // Treat empty strings as unset, which is what people mean in .env files.
+  const cleaned = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== ''));
+  const r = configSchema.safeParse(cleaned);
+  if (!r.success) {
+    throw new ConfigError(
+      r.error.issues.map((i) => `${i.path.map(String).join('.') || '(root)'}: ${i.message}`),
+    );
+  }
+  const c = r.data;
+  return {
+    databaseUrl: c.FARO_DATABASE_URL,
+    redisUrl: c.FARO_REDIS_URL,
+    host: c.FARO_HOST,
+    port: c.FARO_PORT,
+    publicUrl: c.FARO_PUBLIC_URL,
+    logLevel: c.FARO_LOG_LEVEL,
+    roles: new Set(c.FARO_ROLES),
+    migrateOnBoot: c.FARO_MIGRATE_ON_BOOT,
+    shutdownTimeoutMs: c.FARO_SHUTDOWN_TIMEOUT_MS,
+    dbPoolMax: c.FARO_DB_POOL_MAX,
+  };
+}

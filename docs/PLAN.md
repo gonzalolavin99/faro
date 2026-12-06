@@ -427,7 +427,7 @@ One task = one PR titled `FA-xx: …`, tests included, CI green, dependencies me
 | FA-03 | `grouping`: stack parsers (V8, Firefox/Safari) + corpus | FA-02 | Parser corpus passes | ✅ |
 | FA-04 | `grouping`: frame normalization + message normalization | FA-03 | Unit tests per rule | ✅ |
 | FA-05 | `grouping`: fingerprint algorithm v1 + grouping corpus (≥ 60 cases) + GROUPING.md | FA-04 | Precision/recall 100 % on corpus; frozen snapshot | ✅ |
-| FA-06 | Server scaffold: Fastify, Zod config, pino, migrations runner, health/ready, test DB harness, graceful shutdown | FA-01 | Migrate up tests; boot fails on bad config | ⬜ |
+| FA-06 | Server scaffold: Fastify, Zod config, pino, migrations runner, health/ready, test DB harness, graceful shutdown | FA-01 | Migrate up tests; boot fails on bad config | ✅ |
 | FA-07 | Schema: projects, keys, tokens, issues, fingerprints, events (partitioned), dedupe, counts, jobs; ADR 0002 | FA-06 | Partition creation test | ⬜ |
 | FA-08 | Queue interface + PG implementation + contract suite; ADR 0003 | FA-06 | Crash/redelivery + dead-letter tests | ⬜ |
 | FA-09 | Ingest endpoint: key auth, CORS, limits, validation, sampling, rate limit, backpressure; ADR 0004 | FA-07, FA-08 | All ingest tests in §12 | ⬜ |
