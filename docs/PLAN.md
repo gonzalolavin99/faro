@@ -82,7 +82,7 @@ All roles run in one process by default (`FARO_ROLES=ingest,worker,api,web`). In
 
 ### 3.1 Queue abstraction
 
-`Queue` interface (`enqueue`, `reserve(batch, visibilityTimeout)`, `ack`, `nack(retryAfter)`, `deadLetter`) with two implementations:
+`Queue` interface (`enqueue`, `reserve(max, visibilityTimeout)`, `ack`, `nack(error, retryAfter)`, `release`, `stats`, `listDead`, `retryDead`, `waitForWork`) with lease tokens so stale acks are ignored (ADR 0003), with two implementations:
 - **Postgres queue** (default, zero extra infra): `jobs` table with `FOR UPDATE SKIP LOCKED`, `LISTEN/NOTIFY` to wake idle workers, visibility timeout via `locked_until`.
 - **Redis streams** (optional, for higher throughput): consumer group, ack, pending-entry reclaim (`XAUTOCLAIM`).
 
@@ -430,7 +430,7 @@ One task = one PR titled `FA-xx: …`, tests included, CI green, dependencies me
 | FA-05 | `grouping`: fingerprint algorithm v1 + grouping corpus (≥ 60 cases) + GROUPING.md | FA-04 | Precision/recall 100 % on corpus; frozen snapshot | ✅ |
 | FA-06 | Server scaffold: Fastify, Zod config, pino, migrations runner, health/ready, test DB harness, graceful shutdown | FA-01 | Migrate up tests; boot fails on bad config | ✅ |
 | FA-07 | Schema: projects, keys, tokens, issues, fingerprints, events (partitioned), dedupe, counts, jobs; ADR 0002 | FA-06 | Partition creation test | ✅ |
-| FA-08 | Queue interface + PG implementation + contract suite; ADR 0003 | FA-06 | Crash/redelivery + dead-letter tests | ⬜ |
+| FA-08 | Queue interface + PG implementation + contract suite; ADR 0003 | FA-06 | Crash/redelivery + dead-letter tests | ✅ |
 | FA-09 | Ingest endpoint: key auth, CORS, limits, validation, sampling, rate limit, backpressure; ADR 0004 | FA-07, FA-08 | All ingest tests in §12 | ⬜ |
 | FA-10 | Worker: dedupe → normalize → fingerprint → upsert issue + event + hourly counts + tag values; ADR 0005 | FA-05, FA-09 | Concurrency + idempotency tests | ⬜ |
 | FA-11 | `sdk-core` + Node SDK: init, capture, hooks, transport, flush, scrubbing, rate guard | FA-03 | Never-throws property, retry tests | ⬜ |
