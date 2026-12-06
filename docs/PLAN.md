@@ -426,7 +426,7 @@ One task = one PR titled `FA-xx: …`, tests included, CI green, dependencies me
 | FA-02 | `protocol`: Zod schema v1, limits, `normalizeEvent`, `scrub`, types, PROTOCOL.md | FA-01 | Valid/invalid fixture tests; scrub property test | ✅ |
 | FA-03 | `grouping`: stack parsers (V8, Firefox/Safari) + corpus | FA-02 | Parser corpus passes | ✅ |
 | FA-04 | `grouping`: frame normalization + message normalization | FA-03 | Unit tests per rule | ✅ |
-| FA-05 | `grouping`: fingerprint algorithm v1 + grouping corpus (≥ 60 cases) + GROUPING.md | FA-04 | Precision/recall 100 % on corpus; frozen snapshot | ⬜ |
+| FA-05 | `grouping`: fingerprint algorithm v1 + grouping corpus (≥ 60 cases) + GROUPING.md | FA-04 | Precision/recall 100 % on corpus; frozen snapshot | ✅ |
 | FA-06 | Server scaffold: Fastify, Zod config, pino, migrations runner, health/ready, test DB harness, graceful shutdown | FA-01 | Migrate up tests; boot fails on bad config | ⬜ |
 | FA-07 | Schema: projects, keys, tokens, issues, fingerprints, events (partitioned), dedupe, counts, jobs; ADR 0002 | FA-06 | Partition creation test | ⬜ |
 | FA-08 | Queue interface + PG implementation + contract suite; ADR 0003 | FA-06 | Crash/redelivery + dead-letter tests | ⬜ |
