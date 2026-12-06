@@ -1,0 +1,19 @@
+{
+  "name": "@faro/grouping",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pure stack parsing, frame/message normalization and fingerprinting (zero runtime dependencies)",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false
+}
