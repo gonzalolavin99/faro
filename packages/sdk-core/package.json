@@ -1,0 +1,23 @@
+{
+  "name": "@faro/sdk-core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runtime-agnostic SDK internals shared by sdk-node and sdk-browser (bundled into them)",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "dependencies": {
+    "@faro/grouping": "*",
+    "@faro/protocol": "*"
+  }
+}

@@ -12,7 +12,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "tsc -b packages/protocol/tsconfig.build.json packages/grouping/tsconfig.build.json && tsc -p apps/server/tsconfig.build.json",
+    "build": "tsc -b packages/protocol/tsconfig.build.json packages/grouping/tsconfig.build.json packages/sdk-core/tsconfig.build.json packages/sdk-node/tsconfig.build.json && tsc -p apps/server/tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",

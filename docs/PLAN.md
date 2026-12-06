@@ -101,7 +101,7 @@ Both pass the same contract test suite (§12).
 | Lint / format | ESLint (flat config, `typescript-eslint` type-aware rules incl. `no-floating-promises`) + Prettier |
 | Server | Fastify, Zod, Kysely, PostgreSQL 15+, optional Redis 7+ (`ioredis`), `pino` logs |
 | Passwords | `node:crypto` `scrypt` (no native deps) |
-| SDKs | `sdk-node`, `sdk-browser` (no runtime deps; browser bundle budget ≤ 8 kB gz); published as `@gonzalolavin99/faro-*` (§15) |
+| SDKs | `sdk-node`, `sdk-browser` (no runtime deps; browser bundle budget ≤ 8 kB gz); published as `@gonzalolavin99/faro-*` (§15). SDKs import `@faro/protocol/sdk`, a Zod-free entry; internal packages are bundled into the published SDKs at release time |
 | Source maps | `source-map-js` (pure JS) |
 | Web | React + Vite + TanStack Query + own SVG sparklines (no chart lib) |
 | Tests | vitest, fast-check, Playwright, `autocannon` for load |
@@ -433,7 +433,7 @@ One task = one PR titled `FA-xx: …`, tests included, CI green, dependencies me
 | FA-08 | Queue interface + PG implementation + contract suite; ADR 0003 | FA-06 | Crash/redelivery + dead-letter tests | ✅ |
 | FA-09 | Ingest endpoint: key auth, CORS, limits, validation, sampling, rate limit, backpressure; ADR 0004 | FA-07, FA-08 | All ingest tests in §12 | ✅ |
 | FA-10 | Worker: dedupe → normalize → fingerprint → upsert issue + event + hourly counts + tag values; ADR 0005 | FA-05, FA-09 | Concurrency + idempotency tests | ✅ |
-| FA-11 | `sdk-core` + Node SDK: init, capture, hooks, transport, flush, scrubbing, rate guard | FA-03 | Never-throws property, retry tests | ⬜ |
+| FA-11 | `sdk-core` + Node SDK: init, capture, hooks, transport, flush, scrubbing, rate guard | FA-03 | Never-throws property, retry tests | ✅ |
 | FA-12 | Demo app (Node) + first E2E (event → issue in DB) | FA-10, FA-11 | Green in CI | ⬜ |
 | FA-13 | Browser SDK + breadcrumbs + size budget | FA-11 | jsdom tests, ≤ 8 kB gz | ⬜ |
 | FA-14 | Releases + API tokens + source map upload + resolution + byte-bounded cache | FA-10, FA-15 | esbuild fixture test; ingest key rejected on upload | ⬜ |

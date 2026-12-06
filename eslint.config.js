@@ -23,6 +23,16 @@ export default tseslint.config(
     },
   },
   {
+    // SDKs run inside untyped host apps: they defensively convert and check values that the
+    // TypeScript types say are already fine.
+    files: ['packages/sdk-*/src/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-unnecessary-type-conversion': 'off',
+      '@typescript-eslint/no-unnecessary-condition': 'off',
+      '@typescript-eslint/no-base-to-string': 'off',
+    },
+  },
+  {
     files: ['**/test/**/*.ts', '**/*.test.ts'],
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'off',

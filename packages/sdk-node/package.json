@@ -1,0 +1,25 @@
+{
+  "name": "@faro/sdk-node",
+  "version": "0.0.0",
+  "private": true,
+  "description": "faro SDK for Node.js: capture errors with context and send them to a faro server",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "@faro/sdk-core": "*"
+  }
+}
