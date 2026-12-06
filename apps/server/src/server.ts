@@ -22,13 +22,22 @@ export interface RunningServer {
 }
 
 export async function startServer(config: Config): Promise<RunningServer> {
-  const db = createDb(config.databaseUrl, { poolMax: config.dbPoolMax });
+  let onIdleError: (err: Error) => void = () => undefined;
+  const db = createDb(config.databaseUrl, {
+    poolMax: config.dbPoolMax,
+    onIdleError: (err) => {
+      onIdleError(err);
+    },
+  });
   const queue = new PgQueue(db, {
     name: EVENTS_QUEUE,
     ...(config.roles.has('worker') ? { listenUrl: config.databaseUrl } : {}),
   });
   const projects = new ProjectCache(db, config.projectCacheTtlMs);
   const app = buildApp({ config, db, queue, projects });
+  onIdleError = (err) => {
+    app.log.warn({ err }, 'idle database connection failed; it was discarded');
+  };
   try {
     if (config.migrateOnBoot) {
       for (const line of await migrateToLatest(db)) app.log.info(line);
