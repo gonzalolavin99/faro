@@ -234,7 +234,7 @@ Truncation is done by `protocol.normalizeEvent()` (pure, shared by SDKs and serv
 1. `POST /api/:projectId/events` with `X-Faro-Key` (or `?key=` for `sendBeacon`, which cannot set headers). Body: one event or an array (≤ 10). `Content-Encoding: gzip` accepted.
 2. CORS: preflight answered from the project's allowed origins (`*` allowed only if explicitly configured).
 3. Validate key → project (in-process cache, 60 s TTL; revocation takes effect within the TTL — documented).
-4. Size limits → `413`. Schema (Zod) → `400` with a short error list. `protocol.normalizeEvent()` + `protocol.scrub()`.
+4. Size limits → `413`. Schema (Zod): invalid events of a batch are reported in `rejected` while valid ones are accepted; no valid event → `400` with a short error list. `protocol.normalizeEvent()` + `protocol.scrub()`.
 5. **Rate limit** per project: in-process token bucket by default (single node); Redis token bucket when Redis is configured (multi-node). Never a Postgres write per request. Over limit → `429` + `Retry-After`.
 6. **Sampling** per project setting (server-side, deterministic on `eventId` hash so retries keep the same decision). Sampled-out events still answer `202` and are counted (`ingest_sampled_total`).
 7. Enqueue (batch insert for PG queue) → `202 Accepted` with `{ accepted: [eventId…] }`. Target p99 < 20 ms for the HTTP part on the dev machine.
@@ -431,7 +431,7 @@ One task = one PR titled `FA-xx: …`, tests included, CI green, dependencies me
 | FA-06 | Server scaffold: Fastify, Zod config, pino, migrations runner, health/ready, test DB harness, graceful shutdown | FA-01 | Migrate up tests; boot fails on bad config | ✅ |
 | FA-07 | Schema: projects, keys, tokens, issues, fingerprints, events (partitioned), dedupe, counts, jobs; ADR 0002 | FA-06 | Partition creation test | ✅ |
 | FA-08 | Queue interface + PG implementation + contract suite; ADR 0003 | FA-06 | Crash/redelivery + dead-letter tests | ✅ |
-| FA-09 | Ingest endpoint: key auth, CORS, limits, validation, sampling, rate limit, backpressure; ADR 0004 | FA-07, FA-08 | All ingest tests in §12 | ⬜ |
+| FA-09 | Ingest endpoint: key auth, CORS, limits, validation, sampling, rate limit, backpressure; ADR 0004 | FA-07, FA-08 | All ingest tests in §12 | ✅ |
 | FA-10 | Worker: dedupe → normalize → fingerprint → upsert issue + event + hourly counts + tag values; ADR 0005 | FA-05, FA-09 | Concurrency + idempotency tests | ⬜ |
 | FA-11 | `sdk-core` + Node SDK: init, capture, hooks, transport, flush, scrubbing, rate guard | FA-03 | Never-throws property, retry tests | ⬜ |
 | FA-12 | Demo app (Node) + first E2E (event → issue in DB) | FA-10, FA-11 | Green in CI | ⬜ |

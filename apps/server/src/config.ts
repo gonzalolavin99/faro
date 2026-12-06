@@ -32,6 +32,9 @@ const configSchema = z.object({
   FARO_MIGRATE_ON_BOOT: bool.default(true),
   FARO_SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
   FARO_DB_POOL_MAX: z.coerce.number().int().positive().default(10),
+  FARO_INGEST_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(6_000),
+  FARO_QUEUE_MAX_DEPTH: z.coerce.number().int().positive().default(100_000),
+  FARO_PROJECT_CACHE_TTL_MS: z.coerce.number().int().min(0).default(60_000),
 });
 
 export interface Config {
@@ -45,6 +48,9 @@ export interface Config {
   migrateOnBoot: boolean;
   shutdownTimeoutMs: number;
   dbPoolMax: number;
+  ingestRateLimitPerMinute: number;
+  queueMaxDepth: number;
+  projectCacheTtlMs: number;
 }
 
 export class ConfigError extends Error {
@@ -76,5 +82,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     migrateOnBoot: c.FARO_MIGRATE_ON_BOOT,
     shutdownTimeoutMs: c.FARO_SHUTDOWN_TIMEOUT_MS,
     dbPoolMax: c.FARO_DB_POOL_MAX,
+    ingestRateLimitPerMinute: c.FARO_INGEST_RATE_LIMIT_PER_MINUTE,
+    queueMaxDepth: c.FARO_QUEUE_MAX_DEPTH,
+    projectCacheTtlMs: c.FARO_PROJECT_CACHE_TTL_MS,
   };
 }

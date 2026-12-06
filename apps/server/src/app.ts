@@ -2,10 +2,16 @@ import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import { sql } from 'kysely';
 import type { Config } from './config.js';
 import type { Db } from './db/index.js';
+import { ingestRoutes, MemoryRateLimiter, ProjectCache, type RateLimiter } from './ingest/index.js';
+import type { Queue } from './queue/index.js';
 
 export interface AppDeps {
   config: Config;
   db: Db;
+  /** Events queue; required when the `ingest` role is enabled. */
+  queue?: Queue;
+  rateLimiter?: RateLimiter;
+  projects?: ProjectCache;
 }
 
 const REDACT = [
@@ -15,7 +21,7 @@ const REDACT = [
   'req.query.key',
 ];
 
-export function buildApp({ config, db }: AppDeps): FastifyInstance {
+export function buildApp({ config, db, queue, ...deps }: AppDeps): FastifyInstance {
   const app = Fastify({
     logger: { level: config.logLevel, redact: { paths: REDACT, censor: '[redacted]' } },
     // Per-request logs only at debug/trace: ingest traffic would drown everything else.
@@ -45,6 +51,17 @@ export function buildApp({ config, db }: AppDeps): FastifyInstance {
       return reply.code(503).send({ status: 'unavailable', reason: 'database' });
     }
   });
+
+  if (config.roles.has('ingest')) {
+    if (!queue) throw new Error('the ingest role needs a queue');
+    void app.register(ingestRoutes, {
+      queue,
+      projects: deps.projects ?? new ProjectCache(db, config.projectCacheTtlMs),
+      rateLimiter: deps.rateLimiter ?? new MemoryRateLimiter(),
+      rateLimitPerMinute: config.ingestRateLimitPerMinute,
+      queueMaxDepth: config.queueMaxDepth,
+    });
+  }
 
   app.setNotFoundHandler((_req, reply) =>
     reply.code(404).send({ error: { code: 'not_found', message: 'Route not found' } }),

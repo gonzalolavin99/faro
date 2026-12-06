@@ -4,6 +4,9 @@ import type { Config } from './config.js';
 import { createDb, type Db } from './db/index.js';
 import { migrateToLatest } from './db/migrate.js';
 import { ensureEventPartitions } from './db/partitions.js';
+import { PgQueue } from './queue/index.js';
+
+export const EVENTS_QUEUE = 'events';
 
 /** Days of event partitions kept ready ahead of time (today included). */
 export const PARTITIONS_AHEAD = 4;
@@ -18,7 +21,11 @@ export interface RunningServer {
 
 export async function startServer(config: Config): Promise<RunningServer> {
   const db = createDb(config.databaseUrl, { poolMax: config.dbPoolMax });
-  const app = buildApp({ config, db });
+  const queue = new PgQueue(db, {
+    name: EVENTS_QUEUE,
+    ...(config.roles.has('worker') ? { listenUrl: config.databaseUrl } : {}),
+  });
+  const app = buildApp({ config, db, queue });
   try {
     if (config.migrateOnBoot) {
       for (const line of await migrateToLatest(db)) app.log.info(line);
@@ -39,6 +46,7 @@ export async function startServer(config: Config): Promise<RunningServer> {
         });
         await Promise.race([app.close(), timeout]);
         clearTimeout(timer);
+        await queue.close();
         await db.destroy();
       })();
       return closing;
@@ -46,6 +54,7 @@ export async function startServer(config: Config): Promise<RunningServer> {
     return { app, db, url, close };
   } catch (err) {
     await app.close().catch(() => undefined);
+    await queue.close().catch(() => undefined);
     await db.destroy().catch(() => undefined);
     throw err;
   }

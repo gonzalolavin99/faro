@@ -15,13 +15,18 @@ Body: one event object, or an array of up to **10** events.
 
 | Status | Meaning | Client action |
 |---|---|---|
-| `202` | Accepted (also returned for events dropped by sampling) | Done |
-| `400` | Schema error; body `{ error: { code: "invalid_event", details: ["path: message", …] } }` | Do not retry |
-| `401` / `403` | Unknown/revoked key, or origin not allowed | Do not retry |
-| `413` | Request or event too large | Do not retry |
+| `202` | Accepted. Body: `{ "accepted": [eventId…], "sampledOut": n, "rejected": [{ "index": i, "errors": ["path: message"] }] }`. Valid events of a batch are accepted even if others are invalid; sampled-out events are listed as accepted | Done |
+| `400` | No valid event (`invalid_event`, with `details`), invalid JSON, empty batch or more than 10 events | Do not retry |
+| `401` | Missing, unknown or revoked key (`missing_key`, `invalid_key`) | Do not retry |
+| `403` | Browser `Origin` not in the project's allowed origins (`origin_not_allowed`) | Do not retry |
+| `404` | Unknown project | Do not retry |
+| `413` | Body over 1 MB compressed / ~2 MB decompressed, or every event over 200 kB | Do not retry |
+| `415` | `Content-Encoding` other than `gzip`, `deflate` or `identity` | Do not retry |
 | `429` | Rate limited; `Retry-After` header (seconds) | Retry after the delay |
 | `503` | Server overloaded (queue backpressure); `Retry-After` | Retry after the delay |
 | `5xx` | Server error | Retry with exponential backoff + jitter |
+
+Any `Content-Type` is accepted (browsers' `sendBeacon` sends `text/plain` to avoid a CORS preflight). Browser requests must come from an origin listed in the project's allowed origins; requests without an `Origin` header (server SDKs) are not origin-checked. Error bodies have the shape `{ "error": { "code", "message", "details"? } }`.
 
 Retries are safe: the server stores each `(projectId, eventId)` at most once.
 
