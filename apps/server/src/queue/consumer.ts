@@ -8,7 +8,12 @@ export interface ConsumerLogger {
 export interface ConsumerOptions {
   queue: Queue;
   /** Process one job. Throwing (or rejecting) nacks it with the error message. */
-  handler: (job: Job) => Promise<void>;
+  handler?: (job: Job) => Promise<void>;
+  /**
+   * Process a whole batch at once (preferred when jobs can share work). Resolves with the
+   * failed jobs and their errors; every other job is acked. Rejecting nacks the whole batch.
+   */
+  batchHandler?: (jobs: Job[]) => Promise<Map<string, Error>>;
   consumerId: string;
   batchSize?: number;
   visibilityTimeoutMs?: number;
@@ -31,29 +36,57 @@ export function startConsumer(options: ConsumerOptions): Consumer {
   const {
     queue,
     handler,
+    batchHandler,
     consumerId,
     batchSize = 10,
     visibilityTimeoutMs = 30_000,
     idleWaitMs = 2_000,
     logger,
   } = options;
+  if ((handler === undefined) === (batchHandler === undefined)) {
+    throw new Error('startConsumer needs exactly one of handler or batchHandler');
+  }
   const abort = new AbortController();
+
+  const settle = async (job: Job, error: Error | undefined): Promise<void> => {
+    if (error === undefined) {
+      const acked = await queue.ack(job);
+      if (!acked) logger?.warn({ jobId: job.id }, 'ack ignored: lease expired before completion');
+      return;
+    }
+    const outcome = await queue.nack(job, { error: error.message });
+    if (outcome === 'dead') {
+      logger?.error({ jobId: job.id, kind: job.kind, err: error }, 'job dead-lettered');
+    }
+  };
+
+  const runBatch = async (jobs: Job[]): Promise<void> => {
+    if (abort.signal.aborted) {
+      await Promise.all(jobs.map((j) => queue.release(j)));
+      return;
+    }
+    let failures: Map<string, Error>;
+    try {
+      failures = await (batchHandler as NonNullable<typeof batchHandler>)(jobs);
+    } catch (err) {
+      const e = err instanceof Error ? err : new Error(String(err));
+      failures = new Map(jobs.map((j) => [j.id, e]));
+    }
+    await Promise.all(jobs.map((j) => settle(j, failures.get(j.id)).catch(() => undefined)));
+  };
 
   const runJob = async (job: Job): Promise<void> => {
     if (abort.signal.aborted) {
       await queue.release(job);
       return;
     }
+    let error: Error | undefined;
     try {
-      await handler(job);
-      const acked = await queue.ack(job);
-      if (!acked) logger?.warn({ jobId: job.id }, 'ack ignored: lease expired before completion');
+      await (handler as NonNullable<typeof handler>)(job);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      const outcome = await queue.nack(job, { error: message });
-      if (outcome === 'dead')
-        logger?.error({ jobId: job.id, kind: job.kind, err }, 'job dead-lettered');
+      error = err instanceof Error ? err : new Error(String(err));
     }
+    await settle(job, error);
   };
 
   const loop = async (): Promise<void> => {
@@ -68,7 +101,8 @@ export function startConsumer(options: ConsumerOptions): Consumer {
           await queue.waitForWork(idleWaitMs, abort.signal);
           continue;
         }
-        await Promise.all(jobs.map((j) => runJob(j).catch(() => undefined)));
+        if (batchHandler) await runBatch(jobs);
+        else await Promise.all(jobs.map((j) => runJob(j).catch(() => undefined)));
       } catch (err) {
         logger?.error({ err }, 'queue error; retrying');
         await queue.waitForWork(Math.min(idleWaitMs, 1_000), abort.signal);

@@ -35,6 +35,8 @@ const configSchema = z.object({
   FARO_INGEST_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(6_000),
   FARO_QUEUE_MAX_DEPTH: z.coerce.number().int().positive().default(100_000),
   FARO_PROJECT_CACHE_TTL_MS: z.coerce.number().int().min(0).default(60_000),
+  FARO_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(2),
+  FARO_WORKER_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
 });
 
 export interface Config {
@@ -51,6 +53,8 @@ export interface Config {
   ingestRateLimitPerMinute: number;
   queueMaxDepth: number;
   projectCacheTtlMs: number;
+  workerConcurrency: number;
+  workerBatchSize: number;
 }
 
 export class ConfigError extends Error {
@@ -85,5 +89,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     ingestRateLimitPerMinute: c.FARO_INGEST_RATE_LIMIT_PER_MINUTE,
     queueMaxDepth: c.FARO_QUEUE_MAX_DEPTH,
     projectCacheTtlMs: c.FARO_PROJECT_CACHE_TTL_MS,
+    workerConcurrency: c.FARO_WORKER_CONCURRENCY,
+    workerBatchSize: c.FARO_WORKER_BATCH_SIZE,
   };
 }

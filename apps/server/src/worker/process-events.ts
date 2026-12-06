@@ -1,0 +1,364 @@
+import { computeFingerprint, describeIssue, FINGERPRINT_VERSION } from '@faro/grouping';
+import type { FaroEvent } from '@faro/protocol';
+import { sql, type Transaction } from 'kysely';
+import type { Db } from '../db/index.js';
+import { ensureEventPartitions, partitionName, utcDay } from '../db/partitions.js';
+import type { Database } from '../db/schema.js';
+import type { EventJobPayload } from '../ingest/index.js';
+import type { ProjectCache } from '../ingest/index.js';
+import type { Job } from '../queue/index.js';
+
+/** Client clocks are not trusted beyond this skew into the future. */
+const MAX_FUTURE_SKEW_MS = 5 * 60_000;
+const MAX_TAG_VALUE = 200;
+
+export interface ProcessedEvent {
+  jobId: string;
+  eventId: string;
+  projectId: string;
+  issueId: string;
+  newIssue: boolean;
+}
+
+export interface BatchOutcome {
+  processed: ProcessedEvent[];
+  duplicates: string[];
+  /** Jobs dropped on purpose (unknown project, malformed payload): acked, not retried. */
+  dropped: string[];
+  failures: Map<string, Error>;
+}
+
+interface Prepared {
+  job: Job;
+  projectId: string;
+  event: FaroEvent;
+  receivedAt: Date;
+  occurredAt: Date;
+  fingerprint: string;
+  fingerprintInput: string;
+  type: string;
+  title: string;
+  culprit: string | null;
+  tags: [string, string][];
+}
+
+interface Group {
+  key: string;
+  projectId: string;
+  fingerprint: string;
+  items: Prepared[];
+}
+
+function implicitTags(e: FaroEvent): [string, string][] {
+  const tags = new Map<string, string>(Object.entries(e.tags ?? {}));
+  tags.set('level', e.level);
+  if (e.environment) tags.set('environment', e.environment);
+  if (e.release) tags.set('release', e.release);
+  if (e.context?.browser?.name) tags.set('browser', e.context.browser.name);
+  if (e.context?.os?.name) tags.set('os', e.context.os.name);
+  if (e.context?.runtime?.name) {
+    tags.set('runtime', `${e.context.runtime.name} ${e.context.runtime.version ?? ''}`.trim());
+  }
+  return [...tags].map(([k, v]) => [k, v.slice(0, MAX_TAG_VALUE)]);
+}
+
+const hourOf = (d: Date): string =>
+  new Date(Math.floor(d.getTime() / 3_600_000) * 3_600_000).toISOString();
+
+/**
+ * Turns `event.process` jobs into stored events and issues (PLAN §7, ADR 0005).
+ * A batch is processed in one transaction with per-issue aggregation; if it fails, each job is
+ * retried alone so one poison job cannot block the others.
+ */
+export class EventProcessor {
+  private readonly knownPartitions = new Set<string>();
+
+  constructor(
+    private readonly db: Db,
+    private readonly projects: ProjectCache,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  /** Adapter for `startConsumer({ batchHandler })`. */
+  readonly handleBatch = async (jobs: Job[]): Promise<Map<string, Error>> =>
+    (await this.process(jobs)).failures;
+
+  async process(jobs: Job[]): Promise<BatchOutcome> {
+    const outcome: BatchOutcome = {
+      processed: [],
+      duplicates: [],
+      dropped: [],
+      failures: new Map(),
+    };
+    const prepared: Prepared[] = [];
+    for (const job of jobs) {
+      try {
+        const p = await this.prepare(job);
+        if (p) prepared.push(p);
+        else outcome.dropped.push(job.id);
+      } catch (err) {
+        outcome.failures.set(job.id, err instanceof Error ? err : new Error(String(err)));
+      }
+    }
+    if (prepared.length === 0) return outcome;
+
+    try {
+      await this.ensurePartitions(prepared);
+      this.merge(outcome, await this.db.transaction().execute((trx) => this.store(trx, prepared)));
+    } catch (batchError) {
+      if (prepared.length === 1) {
+        const only = prepared[0] as Prepared;
+        outcome.failures.set(
+          only.job.id,
+          batchError instanceof Error ? batchError : new Error(String(batchError)),
+        );
+        return outcome;
+      }
+      // Isolate the failing job(s): process one by one.
+      for (const p of prepared) {
+        try {
+          await this.ensurePartitions([p]);
+          this.merge(outcome, await this.db.transaction().execute((trx) => this.store(trx, [p])));
+        } catch (err) {
+          outcome.failures.set(p.job.id, err instanceof Error ? err : new Error(String(err)));
+        }
+      }
+    }
+    return outcome;
+  }
+
+  private merge(into: BatchOutcome, r: Pick<BatchOutcome, 'processed' | 'duplicates'>): void {
+    into.processed.push(...r.processed);
+    into.duplicates.push(...r.duplicates);
+  }
+
+  private async prepare(job: Job): Promise<Prepared | undefined> {
+    const payload = job.payload as Partial<EventJobPayload> | null;
+    const event = payload?.event;
+    if (!payload?.projectId || !payload.receivedAt || !event?.eventId) return undefined;
+    const project = await this.projects.get(payload.projectId);
+    if (!project) return undefined; // project deleted since ingest
+
+    const receivedAt = new Date(payload.receivedAt);
+    const claimed = new Date(event.timestamp);
+    const occurredAt =
+      Number.isNaN(claimed.getTime()) ||
+      claimed.getTime() > receivedAt.getTime() + MAX_FUTURE_SKEW_MS
+        ? receivedAt
+        : claimed;
+
+    const roots = project.settings.roots ?? [];
+    const fp = computeFingerprint(event, { roots });
+    const { title, culprit } = describeIssue(event, { roots });
+    return {
+      job,
+      projectId: project.id,
+      event,
+      receivedAt,
+      occurredAt,
+      fingerprint: fp.hash,
+      fingerprintInput: fp.input,
+      type: event.exception?.type ?? 'Message',
+      title,
+      culprit: culprit ?? null,
+      tags: implicitTags(event),
+    };
+  }
+
+  private async ensurePartitions(items: Prepared[]): Promise<void> {
+    const days = new Map<string, Date>();
+    for (const p of items) {
+      const name = partitionName(p.receivedAt);
+      if (!this.knownPartitions.has(name)) days.set(name, utcDay(p.receivedAt));
+    }
+    for (const [name, day] of days) {
+      await ensureEventPartitions(this.db, day, 1);
+      this.knownPartitions.add(name);
+    }
+  }
+
+  private async store(
+    trx: Transaction<Database>,
+    items: Prepared[],
+  ): Promise<Pick<BatchOutcome, 'processed' | 'duplicates'>> {
+    // 1. Dedupe (ADR 0002). Duplicates inside the batch are dropped too.
+    const unique = new Map<string, Prepared>();
+    for (const p of items) unique.set(`${p.projectId}:${p.event.eventId.toLowerCase()}`, p);
+    const inserted = await trx
+      .insertInto('event_dedupe')
+      .values(
+        [...unique.values()].map((p) => ({
+          project_id: p.projectId,
+          event_id: p.event.eventId,
+          received_at: p.receivedAt,
+        })),
+      )
+      .onConflict((oc) => oc.columns(['project_id', 'event_id']).doNothing())
+      .returning(['project_id', 'event_id'])
+      .execute();
+    const fresh = new Set(inserted.map((r) => `${r.project_id}:${r.event_id.toLowerCase()}`));
+    const duplicates: string[] = [];
+    const todo: Prepared[] = [];
+    for (const p of items) {
+      const key = `${p.projectId}:${p.event.eventId.toLowerCase()}`;
+      if (fresh.has(key) && unique.get(key) === p) todo.push(p);
+      else duplicates.push(p.job.id);
+    }
+    if (todo.length === 0) return { processed: [], duplicates };
+
+    // 2. Group by issue fingerprint; consistent lock order avoids deadlocks between workers.
+    const groups = new Map<string, Group>();
+    for (const p of todo) {
+      const key = `${p.projectId}\u0000${p.fingerprint}`;
+      const g = groups.get(key) ?? {
+        key,
+        projectId: p.projectId,
+        fingerprint: p.fingerprint,
+        items: [],
+      };
+      g.items.push(p);
+      groups.set(key, g);
+    }
+    const ordered = [...groups.values()].sort((a, b) =>
+      a.key < b.key ? -1 : a.key > b.key ? 1 : 0,
+    );
+
+    // 3. Fingerprint aliases (merged issues).
+    const aliases = new Map<string, string>();
+    const aliasRows = await trx
+      .selectFrom('issue_fingerprints')
+      .select(['project_id', 'fingerprint', 'issue_id'])
+      .where((eb) =>
+        eb.or(
+          ordered.map((g) =>
+            eb.and([eb('project_id', '=', g.projectId), eb('fingerprint', '=', g.fingerprint)]),
+          ),
+        ),
+      )
+      .execute();
+    for (const r of aliasRows) aliases.set(`${r.project_id}\u0000${r.fingerprint}`, r.issue_id);
+
+    // 4. One upsert per issue with the aggregated count.
+    const processed: ProcessedEvent[] = [];
+    for (const g of ordered) {
+      const first = g.items.reduce((a, b) => (a.occurredAt <= b.occurredAt ? a : b));
+      const last = g.items.reduce((a, b) => (a.occurredAt >= b.occurredAt ? a : b));
+      const n = g.items.length;
+      const lastRelease = last.event.release ?? null;
+      let issueId = aliases.get(g.key);
+      let newIssue = false;
+      if (issueId === undefined) {
+        const row = await sql<{ id: string; inserted: boolean }>`
+          INSERT INTO issues (project_id, fingerprint, fingerprint_version, fingerprint_input, type,
+            title, culprit, level, first_seen, last_seen, event_count, first_release, last_release)
+          VALUES (${g.projectId}, ${g.fingerprint}, ${FINGERPRINT_VERSION}, ${first.fingerprintInput},
+            ${first.type}, ${first.title}, ${first.culprit}, ${first.event.level},
+            ${first.occurredAt}, ${last.occurredAt}, ${n}, ${first.event.release ?? null}, ${lastRelease})
+          ON CONFLICT (project_id, fingerprint) DO UPDATE SET
+            event_count = issues.event_count + EXCLUDED.event_count,
+            last_seen = greatest(issues.last_seen, EXCLUDED.last_seen),
+            first_seen = least(issues.first_seen, EXCLUDED.first_seen),
+            last_release = coalesce(EXCLUDED.last_release, issues.last_release)
+          RETURNING id, (xmax = 0) AS inserted`.execute(trx);
+        const r = row.rows[0];
+        if (!r) throw new Error('issue upsert returned no row');
+        issueId = r.id;
+        newIssue = r.inserted;
+        if (newIssue) {
+          await trx
+            .insertInto('issue_fingerprints')
+            .values({ project_id: g.projectId, fingerprint: g.fingerprint, issue_id: issueId })
+            .onConflict((oc) => oc.doNothing())
+            .execute();
+        }
+      } else {
+        await sql`
+          UPDATE issues SET
+            event_count = event_count + ${n},
+            last_seen = greatest(last_seen, ${last.occurredAt}),
+            last_release = coalesce(${lastRelease}, last_release)
+          WHERE id = ${issueId}`.execute(trx);
+      }
+      for (const p of g.items) {
+        processed.push({
+          jobId: p.job.id,
+          eventId: p.event.eventId,
+          projectId: p.projectId,
+          issueId,
+          newIssue: newIssue && p === g.items[0],
+        });
+      }
+    }
+    const issueOf = new Map(processed.map((x) => [x.jobId, x.issueId]));
+
+    // 5. Events.
+    await trx
+      .insertInto('events')
+      .values(
+        todo.map((p) => ({
+          project_id: p.projectId,
+          issue_id: issueOf.get(p.job.id) ?? '',
+          event_id: p.event.eventId,
+          received_at: p.receivedAt,
+          occurred_at: p.occurredAt,
+          release: p.event.release ?? null,
+          environment: p.event.environment ?? null,
+          level: p.event.level,
+          payload: JSON.stringify(p.event),
+        })),
+      )
+      .execute();
+
+    // 6. Hourly counters and tag values, aggregated, in key order.
+    const hours = new Map<string, { issue_id: string; hour: string; count: number }>();
+    const tags = new Map<
+      string,
+      { issue_id: string; key: string; value: string; count: number; last_seen: Date }
+    >();
+    for (const p of todo) {
+      const issueId = issueOf.get(p.job.id) ?? '';
+      const hour = hourOf(p.occurredAt);
+      const hk = `${issueId.padStart(20, '0')}|${hour}`;
+      const h = hours.get(hk) ?? { issue_id: issueId, hour, count: 0 };
+      h.count++;
+      hours.set(hk, h);
+      for (const [key, value] of p.tags) {
+        const tk = `${issueId.padStart(20, '0')}|${key}\u0000${value}`;
+        const t = tags.get(tk) ?? {
+          issue_id: issueId,
+          key,
+          value,
+          count: 0,
+          last_seen: p.occurredAt,
+        };
+        t.count++;
+        if (p.occurredAt > t.last_seen) t.last_seen = p.occurredAt;
+        tags.set(tk, t);
+      }
+    }
+    const byKey = <T>(m: Map<string, T>): T[] =>
+      [...m].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => v);
+    await trx
+      .insertInto('issue_counts_hourly')
+      .values(byKey(hours))
+      .onConflict((oc) =>
+        oc.columns(['issue_id', 'hour']).doUpdateSet({
+          count: sql`issue_counts_hourly.count + EXCLUDED.count`,
+        }),
+      )
+      .execute();
+    if (tags.size > 0) {
+      await trx
+        .insertInto('issue_tag_values')
+        .values(byKey(tags))
+        .onConflict((oc) =>
+          oc.columns(['issue_id', 'key', 'value']).doUpdateSet({
+            count: sql`issue_tag_values.count + EXCLUDED.count`,
+            last_seen: sql`greatest(issue_tag_values.last_seen, EXCLUDED.last_seen)`,
+          }),
+        )
+        .execute();
+    }
+    return { processed, duplicates };
+  }
+}

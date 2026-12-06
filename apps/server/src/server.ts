@@ -4,7 +4,9 @@ import type { Config } from './config.js';
 import { createDb, type Db } from './db/index.js';
 import { migrateToLatest } from './db/migrate.js';
 import { ensureEventPartitions } from './db/partitions.js';
+import { ProjectCache } from './ingest/index.js';
 import { PgQueue } from './queue/index.js';
+import { startWorkers } from './worker/index.js';
 
 export const EVENTS_QUEUE = 'events';
 
@@ -25,7 +27,8 @@ export async function startServer(config: Config): Promise<RunningServer> {
     name: EVENTS_QUEUE,
     ...(config.roles.has('worker') ? { listenUrl: config.databaseUrl } : {}),
   });
-  const app = buildApp({ config, db, queue });
+  const projects = new ProjectCache(db, config.projectCacheTtlMs);
+  const app = buildApp({ config, db, queue, projects });
   try {
     if (config.migrateOnBoot) {
       for (const line of await migrateToLatest(db)) app.log.info(line);
@@ -33,6 +36,16 @@ export async function startServer(config: Config): Promise<RunningServer> {
     const created = await ensureEventPartitions(db, new Date(), PARTITIONS_AHEAD);
     if (created.length > 0) app.log.info({ partitions: created }, 'created event partitions');
     const url = await app.listen({ host: config.host, port: config.port });
+    const workers = config.roles.has('worker')
+      ? startWorkers({
+          db,
+          queue,
+          projects,
+          concurrency: config.workerConcurrency,
+          batchSize: config.workerBatchSize,
+          logger: app.log,
+        })
+      : undefined;
     let closing: Promise<void> | undefined;
     const close = (): Promise<void> => {
       closing ??= (async () => {
@@ -44,7 +57,7 @@ export async function startServer(config: Config): Promise<RunningServer> {
           }, config.shutdownTimeoutMs);
           timer.unref();
         });
-        await Promise.race([app.close(), timeout]);
+        await Promise.race([Promise.all([app.close(), workers?.stop()]), timeout]);
         clearTimeout(timer);
         await queue.close();
         await db.destroy();
