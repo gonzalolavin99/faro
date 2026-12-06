@@ -15,5 +15,8 @@
   "files": [
     "dist"
   ],
-  "sideEffects": false
+  "sideEffects": false,
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
 }

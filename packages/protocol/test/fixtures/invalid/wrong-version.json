@@ -1,0 +1,9 @@
+{
+  "v": 2,
+  "eventId": "8f1c2b8e-4c1a-4f7e-9a51-0d7c3a1b2c3d",
+  "timestamp": "2026-12-06T10:15:30Z",
+  "platform": "node",
+  "level": "error",
+  "message": "x",
+  "sdk": { "name": "t", "version": "1" }
+}

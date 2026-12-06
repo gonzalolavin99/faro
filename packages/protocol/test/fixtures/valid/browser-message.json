@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "eventId": "0b9f6a52-1d2e-4c3b-8a7f-6e5d4c3b2a19",
+  "timestamp": "2026-12-06T10:15:30-03:00",
+  "platform": "browser",
+  "level": "warning",
+  "message": "Checkout took longer than 10s",
+  "fingerprint": ["checkout-slow"],
+  "context": {
+    "browser": { "name": "Firefox", "version": "133" },
+    "url": "https://shop.example/checkout",
+    "route": "/checkout"
+  },
+  "sdk": { "name": "faro.browser", "version": "0.1.0" }
+}

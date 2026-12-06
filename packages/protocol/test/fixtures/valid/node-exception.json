@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "eventId": "8f1c2b8e-4c1a-4f7e-9a51-0d7c3a1b2c3d",
+  "timestamp": "2026-12-06T10:15:30.123Z",
+  "platform": "node",
+  "level": "error",
+  "release": "api@1.4.2",
+  "environment": "production",
+  "exception": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'id')",
+    "stack": [
+      {
+        "file": "src/routes/users.ts",
+        "function": "getUser",
+        "line": 42,
+        "column": 17,
+        "inApp": true
+      },
+      {
+        "file": "node_modules/fastify/lib/handle.js",
+        "function": "preHandlerCallback",
+        "line": 87,
+        "column": 9,
+        "inApp": false
+      }
+    ],
+    "rawStack": "TypeError: Cannot read properties of undefined (reading 'id')\n    at getUser (src/routes/users.ts:42:17)",
+    "cause": { "type": "Error", "message": "user lookup failed", "stack": [] }
+  },
+  "breadcrumbs": [
+    {
+      "timestamp": "2026-12-06T10:15:29.900Z",
+      "category": "http",
+      "data": { "method": "GET", "url": "/users/7", "status": 500 }
+    }
+  ],
+  "context": { "runtime": { "name": "node", "version": "22.12.0" }, "os": { "name": "linux" } },
+  "user": { "id": "u_123" },
+  "tags": { "region": "cl-central" },
+  "extra": { "attempt": 2 },
+  "sdk": { "name": "faro.node", "version": "0.1.0" }
+}

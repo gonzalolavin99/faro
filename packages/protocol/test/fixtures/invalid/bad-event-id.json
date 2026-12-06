@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "eventId": "not-a-uuid",
+  "timestamp": "2026-12-06T10:15:30Z",
+  "platform": "node",
+  "level": "error",
+  "message": "x",
+  "sdk": { "name": "t", "version": "1" }
+}
