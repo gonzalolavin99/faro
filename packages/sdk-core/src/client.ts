@@ -127,6 +127,11 @@ export class Client {
     }
   }
 
+  /** Take buffered events for a last-chance synchronous send (page unload). Never throws. */
+  drain(): FaroEvent[] {
+    return this.safely('drain', () => this.transport.takeAll()) ?? [];
+  }
+
   stats(): TransportStats & { collapsed: number } {
     return { ...this.transport.getStats(), collapsed: this.collapsed };
   }

@@ -435,7 +435,7 @@ One task = one PR titled `FA-xx: …`, tests included, CI green, dependencies me
 | FA-10 | Worker: dedupe → normalize → fingerprint → upsert issue + event + hourly counts + tag values; ADR 0005 | FA-05, FA-09 | Concurrency + idempotency tests | ✅ |
 | FA-11 | `sdk-core` + Node SDK: init, capture, hooks, transport, flush, scrubbing, rate guard | FA-03 | Never-throws property, retry tests | ✅ |
 | FA-12 | Demo app (Node) + first E2E (event → issue in DB) | FA-10, FA-11 | Green in CI | ✅ |
-| FA-13 | Browser SDK + breadcrumbs + size budget | FA-11 | jsdom tests, ≤ 8 kB gz | ⬜ |
+| FA-13 | Browser SDK + breadcrumbs + size budget | FA-11 | jsdom tests, ≤ 8 kB gz | ✅ |
 | FA-14 | Releases + API tokens + source map upload + resolution + byte-bounded cache | FA-10, FA-15 | esbuild fixture test; ingest key rejected on upload | ⬜ |
 | FA-14b | `faro-cli`: releases + sourcemaps upload | FA-14 | Uploads esbuild fixture; reports unmatched maps | ⬜ |
 | FA-15 | Auth (users, sessions, first-run setup), projects, members, keys/tokens API, audit log | FA-07 | Permission matrix tests | ⬜ |

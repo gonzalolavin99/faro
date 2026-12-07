@@ -12,7 +12,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "tsc -b packages/protocol/tsconfig.build.json packages/grouping/tsconfig.build.json packages/sdk-core/tsconfig.build.json packages/sdk-node/tsconfig.build.json && tsc -p apps/server/tsconfig.build.json",
+    "build": "tsc -b packages/protocol/tsconfig.build.json packages/grouping/tsconfig.build.json packages/sdk-core/tsconfig.build.json packages/sdk-node/tsconfig.build.json packages/sdk-browser/tsconfig.build.json && tsc -p apps/server/tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
@@ -28,10 +28,13 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^22.20.7",
     "@vitest/coverage-v8": "^5.1.2",
+    "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "fast-check": "^4.11.0",
+    "jsdom": "^31.0.1",
     "prettier": "^3.10.2",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",

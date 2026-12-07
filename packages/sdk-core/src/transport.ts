@@ -56,6 +56,15 @@ export class BatchTransport {
     };
   }
 
+  /**
+   * Remove and return everything buffered (page unload: the caller sends it with sendBeacon).
+   * Events of a batch already in flight are not included.
+   */
+  takeAll(): FaroEvent[] {
+    const start = this.inFlight ? Math.min(this.o.maxBatch, this.buffer.length) : 0;
+    return this.buffer.splice(start);
+  }
+
   getStats(): TransportStats {
     return { ...this.stats, buffered: this.buffer.length };
   }
