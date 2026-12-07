@@ -5,8 +5,10 @@ import type { Config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { ApiError } from '../http-error.js';
 import type { ProjectCache, RateLimiter } from '../ingest/index.js';
+import type { Queue } from '../queue/index.js';
 import { authRoutes } from './auth-routes.js';
 import { projectRoutes } from './project-routes.js';
+import { releaseRoutes } from './release-routes.js';
 import { userRoutes } from './user-routes.js';
 
 export interface ApiOptions {
@@ -16,6 +18,8 @@ export interface ApiOptions {
   projects: ProjectCache;
   /** Login attempts. */
   rateLimiter: RateLimiter;
+  /** Where source map uploads enqueue re-symbolication (optional: skipped without a queue). */
+  queue?: Queue | undefined;
 }
 
 /** Header every mutating dashboard request must carry (CSRF defence on top of SameSite=Lax). */
@@ -31,7 +35,12 @@ export function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise<void>
   app.decorateRequest('user', null);
 
   app.addHook('onRequest', async (req, reply) => {
-    if (!SAFE_METHODS.has(req.method) && req.headers[CSRF_HEADER] === undefined) {
+    // Token requests (CI) are exempt: browsers cannot send Authorization cross-site unasked.
+    if (
+      !SAFE_METHODS.has(req.method) &&
+      req.headers[CSRF_HEADER] === undefined &&
+      req.headers.authorization === undefined
+    ) {
       throw new ApiError(403, 'csrf', `Missing ${CSRF_HEADER} header`);
     }
     const id = readCookie(req.headers.cookie, SESSION_COOKIE);
@@ -59,5 +68,8 @@ export function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise<void>
   authRoutes(app, opts);
   userRoutes(app, opts);
   projectRoutes(app, opts);
+  // A child context (its own body parser); pass only our options, not the parent's `prefix`.
+  const { db, config, projects, rateLimiter, queue } = opts;
+  void app.register(releaseRoutes, { db, config, projects, rateLimiter, queue });
   return Promise.resolve();
 }

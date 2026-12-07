@@ -180,6 +180,22 @@ export interface AuditLogTable {
   created_at: DefaultTimestamp;
 }
 
+export interface ReleasesTable {
+  id: Id;
+  project_id: BigIntRef;
+  version: string;
+  created_at: DefaultTimestamp;
+}
+
+export interface SourcemapsTable {
+  id: Id;
+  release_id: BigIntRef;
+  artifact_name: string;
+  content: Buffer;
+  size: number;
+  uploaded_at: DefaultTimestamp;
+}
+
 export interface Database {
   faro_meta: FaroMetaTable;
   projects: ProjectsTable;
@@ -196,4 +212,6 @@ export interface Database {
   sessions: SessionsTable;
   project_members: ProjectMembersTable;
   audit_log: AuditLogTable;
+  releases: ReleasesTable;
+  sourcemaps: SourcemapsTable;
 }

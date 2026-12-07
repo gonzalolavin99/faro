@@ -45,6 +45,9 @@ const configSchema = z.object({
   /** Defaults to whether FARO_PUBLIC_URL is https. */
   FARO_COOKIE_SECURE: bool.optional(),
   FARO_LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(5),
+  FARO_SOURCEMAP_MAX_FILE_MB: z.coerce.number().positive().default(20),
+  FARO_SOURCEMAP_MAX_RELEASE_MB: z.coerce.number().positive().default(50),
+  FARO_SOURCEMAP_CACHE_MB: z.coerce.number().positive().default(256),
 });
 
 export interface Config {
@@ -67,6 +70,9 @@ export interface Config {
   sessionMaxMs: number;
   cookieSecure: boolean;
   loginRateLimitPerMinute: number;
+  sourcemapMaxFileBytes: number;
+  sourcemapMaxReleaseBytes: number;
+  sourcemapCacheBytes: number;
 }
 
 export class ConfigError extends Error {
@@ -107,5 +113,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     sessionMaxMs: c.FARO_SESSION_MAX_DAYS * 86_400_000,
     cookieSecure: c.FARO_COOKIE_SECURE ?? c.FARO_PUBLIC_URL?.startsWith('https://') ?? false,
     loginRateLimitPerMinute: c.FARO_LOGIN_RATE_LIMIT_PER_MINUTE,
+    sourcemapMaxFileBytes: Math.floor(c.FARO_SOURCEMAP_MAX_FILE_MB * 1024 * 1024),
+    sourcemapMaxReleaseBytes: Math.floor(c.FARO_SOURCEMAP_MAX_RELEASE_MB * 1024 * 1024),
+    sourcemapCacheBytes: Math.floor(c.FARO_SOURCEMAP_CACHE_MB * 1024 * 1024),
   };
 }

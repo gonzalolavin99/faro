@@ -74,6 +74,7 @@ export function buildApp({ config, db, queue, ...deps }: AppDeps): FastifyInstan
       db,
       config,
       projects,
+      queue,
       rateLimiter: deps.loginRateLimiter ?? new MemoryRateLimiter(),
     });
   }

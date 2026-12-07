@@ -297,7 +297,7 @@ describe.skipIf(!hasTestDb)('API tokens', () => {
     expect(await reject(`Bearer ${await insertToken(['releases:write'], true)}`)).toBe(
       '401 unauthorized',
     );
-    expect(await reject(`Bearer ${await insertToken(['issues:read'])}`)).toBe(
+    expect(await reject(`Bearer ${await insertToken(['project:read'])}`)).toBe(
       '403 insufficient_scope',
     );
   });

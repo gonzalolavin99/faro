@@ -7,6 +7,8 @@ import type { Database } from '../db/schema.js';
 import type { EventJobPayload } from '../ingest/index.js';
 import type { ProjectCache } from '../ingest/index.js';
 import type { Job } from '../queue/index.js';
+import type { Symbolicator } from '../sourcemaps/symbolicate.js';
+import { REPROCESS_JOB_KIND, reprocessRelease, type ReprocessJobPayload } from './reprocess.js';
 
 /** Client clocks are not trusted beyond this skew into the future. */
 const MAX_FUTURE_SKEW_MS = 5 * 60_000;
@@ -72,16 +74,33 @@ const hourOf = (d: Date): string =>
  */
 export class EventProcessor {
   private readonly knownPartitions = new Set<string>();
+  private readonly knownReleases = new Set<string>();
 
   constructor(
     private readonly db: Db,
     private readonly projects: ProjectCache,
     private readonly now: () => Date = () => new Date(),
+    /** Resolves minified frames before fingerprinting (optional: frames are kept as sent). */
+    private readonly symbolicator?: Symbolicator,
+    private readonly log?: { warn(obj: object, msg: string): void },
   ) {}
 
-  /** Adapter for `startConsumer({ batchHandler })`. */
-  readonly handleBatch = async (jobs: Job[]): Promise<Map<string, Error>> =>
-    (await this.process(jobs)).failures;
+  /** Adapter for `startConsumer({ batchHandler })`: events, plus re-symbolication jobs. */
+  readonly handleBatch = async (jobs: Job[]): Promise<Map<string, Error>> => {
+    const events = jobs.filter((j) => j.kind !== REPROCESS_JOB_KIND);
+    const failures =
+      events.length > 0 ? (await this.process(events)).failures : new Map<string, Error>();
+    for (const job of jobs.filter((j) => j.kind === REPROCESS_JOB_KIND)) {
+      try {
+        if (this.symbolicator) {
+          await reprocessRelease(this.db, this.symbolicator, job.payload as ReprocessJobPayload);
+        }
+      } catch (err) {
+        failures.set(job.id, err instanceof Error ? err : new Error(String(err)));
+      }
+    }
+    return failures;
+  };
 
   async process(jobs: Job[]): Promise<BatchOutcome> {
     const outcome: BatchOutcome = {
@@ -103,6 +122,7 @@ export class EventProcessor {
     if (prepared.length === 0) return outcome;
 
     try {
+      await this.ensureReleases(prepared);
       await this.ensurePartitions(prepared);
       this.merge(outcome, await this.db.transaction().execute((trx) => this.store(trx, prepared)));
     } catch (batchError) {
@@ -147,12 +167,39 @@ export class EventProcessor {
         ? receivedAt
         : claimed;
 
-    const roots = project.settings.roots ?? [];
+    // Source maps first: the fingerprint uses original frames (PLAN §7.3).
+    let resolved: FaroEvent = event;
+    if (this.symbolicator) {
+      try {
+        resolved = await this.symbolicator.symbolicate(project.id, event);
+      } catch (err) {
+        // Never fail an event over source maps: keep the minified frames.
+        this.log?.warn({ err, projectId: project.id }, 'symbolication failed');
+      }
+    }
+    return this.describe(
+      job,
+      project.id,
+      project.settings.roots ?? [],
+      resolved,
+      receivedAt,
+      occurredAt,
+    );
+  }
+
+  private describe(
+    job: Job,
+    projectId: string,
+    roots: string[],
+    event: FaroEvent,
+    receivedAt: Date,
+    occurredAt: Date,
+  ): Prepared {
     const fp = computeFingerprint(event, { roots });
     const { title, culprit } = describeIssue(event, { roots });
     return {
       job,
-      projectId: project.id,
+      projectId,
       event,
       receivedAt,
       occurredAt,
@@ -163,6 +210,26 @@ export class EventProcessor {
       culprit: culprit ?? null,
       tags: implicitTags(event),
     };
+  }
+
+  /** Releases are created when first seen (outside the batch transaction: idempotent). */
+  private async ensureReleases(items: Prepared[]): Promise<void> {
+    const missing = new Map<string, { project_id: string; version: string }>();
+    for (const p of items) {
+      if (!p.event.release) continue;
+      const key = `${p.projectId}\0${p.event.release}`;
+      if (!this.knownReleases.has(key))
+        missing.set(key, { project_id: p.projectId, version: p.event.release });
+    }
+    if (missing.size === 0) return;
+    const rows = [...missing.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
+    await this.db
+      .insertInto('releases')
+      .values(rows.map(([, v]) => v))
+      .onConflict((oc) => oc.columns(['project_id', 'version']).doNothing())
+      .execute();
+    if (this.knownReleases.size > 50_000) this.knownReleases.clear();
+    for (const [key] of rows) this.knownReleases.add(key);
   }
 
   private async ensurePartitions(items: Prepared[]): Promise<void> {

@@ -6,6 +6,7 @@ import { migrateToLatest } from './db/migrate.js';
 import { ensureEventPartitions } from './db/partitions.js';
 import { ProjectCache } from './ingest/index.js';
 import { PgQueue } from './queue/index.js';
+import { Symbolicator } from './sourcemaps/symbolicate.js';
 import { startWorkers } from './worker/index.js';
 
 export const EVENTS_QUEUE = 'events';
@@ -53,6 +54,7 @@ export async function startServer(config: Config): Promise<RunningServer> {
           concurrency: config.workerConcurrency,
           batchSize: config.workerBatchSize,
           logger: app.log,
+          symbolicator: new Symbolicator(db, { cacheBytes: config.sourcemapCacheBytes }),
         })
       : undefined;
     let closing: Promise<void> | undefined;

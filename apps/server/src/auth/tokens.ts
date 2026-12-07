@@ -4,7 +4,7 @@ import { ApiError } from '../http-error.js';
 import { hashApiToken } from '../projects.js';
 
 /** What a secret API token (`fat_…`, ADR 0004) can be allowed to do. */
-export const TOKEN_SCOPES = ['releases:write', 'issues:read', 'issues:write'] as const;
+export const TOKEN_SCOPES = ['releases:write', 'sourcemaps:write', 'project:read'] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
 export interface TokenAuth {

@@ -42,7 +42,7 @@ It is intentionally smaller than commercial tools: one Node service + PostgreSQL
 |---|---|
 | **Project** | An app sending errors. Has public ingest keys, secret API tokens and settings. |
 | **Ingest key** | *Public* key embedded in the app (browser bundles are public). Can only send events. Protected by allowed origins + rate limits, not by secrecy. |
-| **API token** | *Secret*, scoped token (`sourcemaps:write`, `releases:write`, `project:read`) used by CI and the CLI. Never shipped to clients. |
+| **API token** | *Secret*, scoped token (`releases:write`, `sourcemaps:write`, `project:read`) used by CI and the CLI. Never shipped to clients. |
 | **Event** | One captured error occurrence (exception or message + stack + context + breadcrumbs). |
 | **Fingerprint** | Hash that decides which issue an event belongs to. |
 | **Issue** | Group of events with the same fingerprint (or merged fingerprints). Status `unresolved` / `resolved` / `ignored`, first/last seen, counts. |
@@ -256,8 +256,8 @@ Truncation is done by `protocol.normalizeEvent()` (pure, shared by SDKs and serv
 
 ### 7.2 Source maps
 
-- Upload: `POST /api/:projectId/releases/:release/sourcemaps` with a **secret API token** (scope `sourcemaps:write`) — never with the public ingest key. Multipart; artifact name = minified file URL path (`~/assets/app.js`). Stored in Postgres `bytea` (v1) with a size cap per release (default 50 MB) and per file (default 20 MB).
-- Resolve each frame with `source-map-js` → original file, line, column, function name. LRU cache of parsed consumers bounded by **bytes** (default 256 MB).
+- Upload: `PUT /api/v1/projects/:projectId/releases/:release/sourcemaps?name=~/assets/app.js` with a **secret API token** (scope `sourcemaps:write`) — never with the public ingest key. One request per map, raw body (optionally gzip), idempotent replace: no multipart dependency and a retry-friendly CLI. Artifact name = minified file URL path (`~/assets/app.js`) or full URL. Stored in Postgres `bytea` (v1) with a size cap per release (default 50 MB) and per file (default 20 MB).
+- Resolve each frame with `source-map-js` → original file, line, column; the function name comes from the caller's call site (the name of the identifier called there), falling back to the minified name. LRU cache of parsed consumers bounded by **bytes** (default 256 MB, estimated at 3× the map size); missing maps are cached negatively for 60 s.
 - Missing map → keep minified frame + flag `unresolved`, never fail the event.
 - Re-processing: uploading maps for a release enqueues re-symbolication of that release's recent events (last 24 h). Re-symbolication does **not** move events between issues (fingerprint is fixed at first processing) — documented trade-off.
 
@@ -436,7 +436,7 @@ One task = one PR titled `FA-xx: …`, tests included, CI green, dependencies me
 | FA-11 | `sdk-core` + Node SDK: init, capture, hooks, transport, flush, scrubbing, rate guard | FA-03 | Never-throws property, retry tests | ✅ |
 | FA-12 | Demo app (Node) + first E2E (event → issue in DB) | FA-10, FA-11 | Green in CI | ✅ |
 | FA-13 | Browser SDK + breadcrumbs + size budget | FA-11 | jsdom tests, ≤ 8 kB gz | ✅ |
-| FA-14 | Releases + API tokens + source map upload + resolution + byte-bounded cache | FA-10, FA-15 | esbuild fixture test; ingest key rejected on upload | ⬜ |
+| FA-14 | Releases + API tokens + source map upload + resolution + byte-bounded cache | FA-10, FA-15 | esbuild fixture test; ingest key rejected on upload | ✅ |
 | FA-14b | `faro-cli`: releases + sourcemaps upload | FA-14 | Uploads esbuild fixture; reports unmatched maps | ⬜ |
 | FA-15 | Auth (users, sessions, first-run setup), projects, members, keys/tokens API, audit log | FA-07 | Permission matrix tests | ✅ |
 | FA-16 | Issues API: list/filter/cursor, detail, events, counts, tags, status changes, merge; OpenAPI | FA-15, FA-10 | API tests | ⬜ |
@@ -505,3 +505,4 @@ Review of r1 by role, as a full software team would do it. Every item below is a
 | Release mgmt | No versioning or publishing process; CLI for source maps missing. | Changesets + provenance (FA-27); `faro-cli` (§5.4, FA-14b). |
 | Tech writing | Only PLAN/PROTOCOL/GROUPING planned. | `OPERATIONS.md`, ADRs, OpenAPI, CHANGELOG. |
 | Eng. management | Backlog lacked status tracking and governance task. | Status column; FA-00. |
+| Backend (FA-14) | Multipart upload added a dependency and made retries all-or-nothing; scopes differed between §2 and the API. | One `PUT` per map (§7.2); scopes `releases:write`, `sourcemaps:write`, `project:read` everywhere. |

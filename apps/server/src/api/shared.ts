@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify';
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
 import type { SessionUser } from '../auth/sessions.js';
+import { authenticateApiToken, type TokenScope } from '../auth/tokens.js';
 import type { Database, MemberRole } from '../db/schema.js';
 import { ApiError, forbidden, notFound, unauthorized } from '../http-error.js';
 
@@ -65,6 +66,31 @@ export async function requireProject(
   if (access === 'manage' && row.role !== 'owner') throw forbidden();
   return { user, role: row.role };
 }
+
+/** Who is acting: a dashboard user, or a project's secret API token (CI). */
+export type Actor = { kind: 'user'; user: SessionUser } | { kind: 'token'; tokenId: string };
+
+/**
+ * Accept either a secret API token with `scope` (CI, CLI) or a session with `access`. A token
+ * for another project gets the same 404 as an unknown project.
+ */
+export async function requireProjectOrToken(
+  db: Kysely<Database>,
+  req: FastifyRequest,
+  projectId: string,
+  need: { access: Access; scope: TokenScope },
+): Promise<Actor> {
+  if (req.headers.authorization !== undefined) {
+    const id = parse(idParam, projectId);
+    const t = await authenticateApiToken(db, req.headers.authorization, need.scope);
+    if (t.projectId !== id) throw notFound('Project');
+    return { kind: 'token', tokenId: t.tokenId };
+  }
+  const { user } = await requireProject(db, req, projectId, need.access);
+  return { kind: 'user', user };
+}
+
+export const actorUserId = (a: Actor): string | null => (a.kind === 'user' ? a.user.id : null);
 
 export interface AuditEntry {
   userId: string | null;

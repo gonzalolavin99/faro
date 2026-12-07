@@ -10,7 +10,7 @@ All errors have one shape: `{ "error": { "code": "…", "message": "…", "detai
 |---|---|
 | Dashboard | `faro_session` cookie: 256 random bits, stored as SHA-256, `HttpOnly; SameSite=Lax` (+ `Secure` behind https). Idle expiry (`FARO_SESSION_IDLE_HOURS`, default 7 days) slides with activity; absolute expiry `FARO_SESSION_MAX_DAYS` (30). |
 | CSRF | Every non-GET request must carry an `x-faro-csrf` header (any value). Browsers cannot add it cross-site without a CORS preflight, which this API never approves. |
-| CI / CLI | `Authorization: Bearer fat_…` secret API token, scoped to one project (`releases:write`, `issues:read`, `issues:write`). Public ingest keys (`fpk_…`) are rejected with `wrong_key_type`. |
+| CI / CLI | `Authorization: Bearer fat_…` secret API token, scoped to one project (`releases:write`, `sourcemaps:write`, `project:read`). Public ingest keys (`fpk_…`) are rejected with `wrong_key_type`. |
 
 Passwords: scrypt (N=2¹⁷, r=8, p=1, per-user salt, NFKC-normalized), at least 10 characters. Login answers the same `invalid_credentials` for an unknown email, a wrong password and a disabled account, takes the same time for all three, and is rate-limited per IP+email and per IP (`429` with `Retry-After`).
 
@@ -63,6 +63,22 @@ The full matrix is executable: `apps/server/test/api-projects.test.ts`.
 
 Settings: `allowedOrigins` (http(s) origins or `*`), `sampleRate` (0–1), `rateLimitPerMinute`, `retentionDays` (1–365), `roots` (path prefixes stripped from stack frames).
 
+## Releases and source maps
+
+These endpoints accept a session (dashboard) **or** a secret API token (CI). Token requests need no CSRF header.
+
+| Method | Path | Session role | Token scope | |
+|---|---|---|---|---|
+| GET | `/projects/:id/releases?before&limit` | member | `project:read` | newest first, with source map count and bytes |
+| POST | `/projects/:id/releases` | owner | `releases:write` | `{ version }`; `201` created, `200` if it existed. Releases are also created when an event first reports them. |
+| GET | `/projects/:id/releases/:version/sourcemaps` | member | `project:read` | names and sizes |
+| PUT | `/projects/:id/releases/:version/sourcemaps?name=~/assets/app.js` | owner | `sourcemaps:write` | body: the map JSON (`Content-Encoding: gzip` allowed). `201` new, `200` replaced. |
+
+- `name` is the URL of the minified file, either full (`https://cdn.example.com/assets/app.js`) or host-agnostic (`~/assets/app.js`); query strings are ignored. A frame from `https://any.host/assets/app.js?v=3` matches the full URL first, then `~/assets/app.js`.
+- Limits: `FARO_SOURCEMAP_MAX_FILE_MB` (20) per map, `FARO_SOURCEMAP_MAX_RELEASE_MB` (50) per release (`413 file_too_large` / `release_too_large`). Invalid maps are refused (`400 invalid_sourcemap`).
+- Uploading schedules a re-symbolication of the release's events from the last 24 hours (one job per release per 30 s). Events keep their issue: the fingerprint is fixed when an event is first processed, so upload maps **before** deploying.
+- Frames without a matching map keep their minified location and are flagged `unresolved`; the event is never dropped.
+
 ## Audit log
 
-Every administrative change is recorded with the actor, target and details: `auth.setup`, `user.create`, `user.update`, `user.password_change`, `project.create`, `project.update`, `member.set`, `member.remove`, `key.create`, `key.revoke`, `token.create`, `token.revoke`. Issue actions (resolve, ignore, merge) join with FA-16. Entries survive the deletion of their user or project.
+Every administrative change is recorded with the actor, target and details: `auth.setup`, `user.create`, `user.update`, `user.password_change`, `project.create`, `project.update`, `member.set`, `member.remove`, `key.create`, `key.revoke`, `token.create`, `token.revoke`, `release.create`, `sourcemap.upload` (with `via: user|token`). Issue actions (resolve, ignore, merge) join with FA-16. Entries survive the deletion of their user or project.
