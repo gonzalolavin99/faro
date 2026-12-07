@@ -225,7 +225,7 @@ Truncation is done by `protocol.normalizeEvent()` (pure, shared by SDKs and serv
 
 ### 5.4 CLI (`packages/cli`)
 
-`faro-cli releases new <version>` · `faro-cli sourcemaps upload --release <v> --url-prefix '~/assets' ./dist` · reads `FARO_URL`, `FARO_PROJECT`, `FARO_TOKEN` (secret API token). Validates that each `.map` matches a `.js` (`sourceMappingURL`) before upload and reports missing pairs.
+`faro-cli releases new <version>` · `faro-cli sourcemaps upload --release <v> --url-prefix '~/assets' [--dry-run] [--strict] ./dist` · reads `FARO_URL`, `FARO_PROJECT`, `FARO_TOKEN` (secret API token; a public key is refused). Pairs each `.js` with its map through `sourceMappingURL` (inline maps included) and reports `.js` without maps and orphan `.map` files (`--strict` fails on them). Zero dependencies; gzip uploads with retries; exit codes 0/1/2.
 
 ---
 
@@ -437,7 +437,7 @@ One task = one PR titled `FA-xx: …`, tests included, CI green, dependencies me
 | FA-12 | Demo app (Node) + first E2E (event → issue in DB) | FA-10, FA-11 | Green in CI | ✅ |
 | FA-13 | Browser SDK + breadcrumbs + size budget | FA-11 | jsdom tests, ≤ 8 kB gz | ✅ |
 | FA-14 | Releases + API tokens + source map upload + resolution + byte-bounded cache | FA-10, FA-15 | esbuild fixture test; ingest key rejected on upload | ✅ |
-| FA-14b | `faro-cli`: releases + sourcemaps upload | FA-14 | Uploads esbuild fixture; reports unmatched maps | ⬜ |
+| FA-14b | `faro-cli`: releases + sourcemaps upload | FA-14 | Uploads esbuild fixture; reports unmatched maps | ✅ |
 | FA-15 | Auth (users, sessions, first-run setup), projects, members, keys/tokens API, audit log | FA-07 | Permission matrix tests | ✅ |
 | FA-16 | Issues API: list/filter/cursor, detail, events, counts, tags, status changes, merge; OpenAPI | FA-15, FA-10 | API tests | ⬜ |
 | FA-17 | Dashboard scaffold (auth, layout, theme) + issues list | FA-16 | Component tests; a11y lint clean | ⬜ |
