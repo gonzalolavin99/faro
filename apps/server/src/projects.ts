@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
+import type { Transaction } from 'kysely';
 import type { Db } from './db/index.js';
-import type { ProjectSettings } from './db/schema.js';
+import type { Database, ProjectSettings } from './db/schema.js';
 
 /** Public ingest keys are identifiers embedded in apps, not secrets (ADR 0004). */
 export function generatePublicKey(): string {
@@ -20,6 +21,8 @@ export function hashApiToken(token: string): Buffer {
 export async function createProject(
   db: Db,
   input: { slug: string; name: string; settings?: ProjectSettings },
+  /** Runs in the same transaction (e.g. to add the owner and audit). */
+  also?: (trx: Transaction<Database>, projectId: string) => Promise<void>,
 ): Promise<{ id: string; publicKey: string }> {
   return db.transaction().execute(async (trx) => {
     const p = await trx
@@ -36,6 +39,7 @@ export async function createProject(
       .insertInto('project_keys')
       .values({ project_id: p.id, public_key: publicKey, label: 'default' })
       .execute();
+    await also?.(trx, p.id);
     return { id: p.id, publicKey };
   });
 }

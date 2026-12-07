@@ -54,6 +54,7 @@ export interface ApiTokensTable {
   created_at: DefaultTimestamp;
   last_used_at: Timestamp | null;
   revoked_at: Timestamp | null;
+  created_by: BigIntRef | null;
 }
 
 export type IssueStatus = 'unresolved' | 'resolved' | 'ignored';
@@ -142,6 +143,43 @@ export interface JobsTable {
   created_at: DefaultTimestamp;
 }
 
+export interface UsersTable {
+  id: Id;
+  email: string;
+  name: string;
+  password_hash: string;
+  is_admin: ColumnType<boolean, boolean | undefined, boolean>;
+  created_at: DefaultTimestamp;
+  disabled_at: Timestamp | null;
+}
+
+export interface SessionsTable {
+  id_hash: Buffer;
+  user_id: BigIntRef;
+  created_at: DefaultTimestamp;
+  last_seen_at: DefaultTimestamp;
+  expires_at: Timestamp;
+}
+
+export type MemberRole = 'owner' | 'member';
+
+export interface ProjectMembersTable {
+  project_id: BigIntRef;
+  user_id: BigIntRef;
+  role: MemberRole;
+  created_at: DefaultTimestamp;
+}
+
+export interface AuditLogTable {
+  id: Id;
+  user_id: BigIntRef | null;
+  project_id: BigIntRef | null;
+  action: string;
+  target: string | null;
+  details: ColumnType<Record<string, unknown>, string | undefined, string>;
+  created_at: DefaultTimestamp;
+}
+
 export interface Database {
   faro_meta: FaroMetaTable;
   projects: ProjectsTable;
@@ -154,4 +192,8 @@ export interface Database {
   issue_counts_hourly: IssueCountsHourlyTable;
   issue_tag_values: IssueTagValuesTable;
   jobs: JobsTable;
+  users: UsersTable;
+  sessions: SessionsTable;
+  project_members: ProjectMembersTable;
+  audit_log: AuditLogTable;
 }

@@ -1,7 +1,9 @@
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import { sql } from 'kysely';
+import { apiRoutes } from './api/index.js';
 import type { Config } from './config.js';
 import type { Db } from './db/index.js';
+import { ApiError } from './http-error.js';
 import { ingestRoutes, MemoryRateLimiter, ProjectCache, type RateLimiter } from './ingest/index.js';
 import type { Queue } from './queue/index.js';
 
@@ -11,6 +13,7 @@ export interface AppDeps {
   /** Events queue; required when the `ingest` role is enabled. */
   queue?: Queue;
   rateLimiter?: RateLimiter;
+  loginRateLimiter?: RateLimiter;
   projects?: ProjectCache;
 }
 
@@ -52,14 +55,26 @@ export function buildApp({ config, db, queue, ...deps }: AppDeps): FastifyInstan
     }
   });
 
+  const projects = deps.projects ?? new ProjectCache(db, config.projectCacheTtlMs);
+
   if (config.roles.has('ingest')) {
     if (!queue) throw new Error('the ingest role needs a queue');
     void app.register(ingestRoutes, {
       queue,
-      projects: deps.projects ?? new ProjectCache(db, config.projectCacheTtlMs),
+      projects,
       rateLimiter: deps.rateLimiter ?? new MemoryRateLimiter(),
       rateLimitPerMinute: config.ingestRateLimitPerMinute,
       queueMaxDepth: config.queueMaxDepth,
+    });
+  }
+
+  if (config.roles.has('api')) {
+    void app.register(apiRoutes, {
+      prefix: '/api/v1',
+      db,
+      config,
+      projects,
+      rateLimiter: deps.loginRateLimiter ?? new MemoryRateLimiter(),
     });
   }
 
@@ -68,6 +83,15 @@ export function buildApp({ config, db, queue, ...deps }: AppDeps): FastifyInstan
   );
 
   app.setErrorHandler((err: { statusCode?: number; message?: string }, req, reply) => {
+    if (err instanceof ApiError) {
+      return reply.code(err.status).send({
+        error: {
+          code: err.code,
+          message: err.message,
+          ...(err.details !== undefined ? { details: err.details } : {}),
+        },
+      });
+    }
     const status = err.statusCode !== undefined && err.statusCode >= 400 ? err.statusCode : 500;
     if (status >= 500) req.log.error({ err }, 'request failed');
     return reply.code(status).send({

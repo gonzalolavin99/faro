@@ -1,0 +1,68 @@
+# Management API (`/api/v1`)
+
+Used by the dashboard (session cookie) and, for a few endpoints, by CI (secret API tokens). The full OpenAPI document arrives with the issues API (FA-16); this page covers authentication, authorization and project administration (FA-15).
+
+All errors have one shape: `{ "error": { "code": "…", "message": "…", "details"?: … } }`. Responses are never cached (`Cache-Control: no-store`) and no CORS headers are sent: the API is same-origin.
+
+## Authentication
+
+| | |
+|---|---|
+| Dashboard | `faro_session` cookie: 256 random bits, stored as SHA-256, `HttpOnly; SameSite=Lax` (+ `Secure` behind https). Idle expiry (`FARO_SESSION_IDLE_HOURS`, default 7 days) slides with activity; absolute expiry `FARO_SESSION_MAX_DAYS` (30). |
+| CSRF | Every non-GET request must carry an `x-faro-csrf` header (any value). Browsers cannot add it cross-site without a CORS preflight, which this API never approves. |
+| CI / CLI | `Authorization: Bearer fat_…` secret API token, scoped to one project (`releases:write`, `issues:read`, `issues:write`). Public ingest keys (`fpk_…`) are rejected with `wrong_key_type`. |
+
+Passwords: scrypt (N=2¹⁷, r=8, p=1, per-user salt, NFKC-normalized), at least 10 characters. Login answers the same `invalid_credentials` for an unknown email, a wrong password and a disabled account, takes the same time for all three, and is rate-limited per IP+email and per IP (`429` with `Retry-After`).
+
+| Method | Path | |
+|---|---|---|
+| GET | `/auth/setup` | `{ setupRequired }`: true until the first user exists |
+| POST | `/auth/setup` | `{ email, name, password }` → creates the first admin and logs in. `409 already_set_up` afterwards (safe against concurrent calls). |
+| POST | `/auth/login` | `{ email, password }` → sets the session cookie |
+| POST | `/auth/logout` | deletes the session |
+| GET | `/auth/me` | current user and their projects with roles |
+| POST | `/auth/password` | `{ currentPassword, newPassword }`; logs out every other session |
+
+## Authorization
+
+| Role | Can |
+|---|---|
+| admin (server-wide) | everything, on every project; create projects and users |
+| owner (per project) | edit the project and its settings, members, keys and tokens; read the audit log |
+| member (per project) | read the project, its members and public keys (to get the DSN) |
+| anyone else | nothing: a project they do not belong to answers `404`, so ids cannot be probed |
+
+The full matrix is executable: `apps/server/test/api-projects.test.ts`.
+
+## Users (admins)
+
+| Method | Path | |
+|---|---|---|
+| GET | `/users` | |
+| POST | `/users` | `{ email, name, password, isAdmin? }`; `409 email_taken` |
+| PATCH | `/users/:id` | `{ name?, isAdmin?, disabled? }`; disabling ends the user's sessions; you cannot demote or disable yourself |
+
+## Projects
+
+| Method | Path | Role | |
+|---|---|---|---|
+| GET | `/projects` | any user | projects you belong to (admins: all) |
+| POST | `/projects` | admin | `{ slug, name }` → project, default public key and DSN; creator becomes owner |
+| GET | `/projects/:id` | member | includes `settings` |
+| PATCH | `/projects/:id` | owner | `{ name?, settings? }`; settings merge key by key, `null` removes one |
+| GET | `/projects/:id/members` | member | |
+| POST | `/projects/:id/members` | owner | `{ email, role }`: add or change role. A project always keeps one owner (`409 last_owner`). |
+| DELETE | `/projects/:id/members/:userId` | owner | |
+| GET | `/projects/:id/keys` | member | public ingest keys with their DSN |
+| POST | `/projects/:id/keys` | owner | `{ label? }` |
+| DELETE | `/projects/:id/keys/:keyId` | owner | revoke (idempotent); ingest on this node rejects it at once, other nodes within `FARO_PROJECT_CACHE_TTL_MS` |
+| GET | `/projects/:id/tokens` | owner | never includes the token itself |
+| POST | `/projects/:id/tokens` | owner | `{ label, scopes }` → the token, **shown once** |
+| DELETE | `/projects/:id/tokens/:tokenId` | owner | revoke (idempotent) |
+| GET | `/projects/:id/audit?before&limit` | owner | newest first; page with `nextBefore` |
+
+Settings: `allowedOrigins` (http(s) origins or `*`), `sampleRate` (0–1), `rateLimitPerMinute`, `retentionDays` (1–365), `roots` (path prefixes stripped from stack frames).
+
+## Audit log
+
+Every administrative change is recorded with the actor, target and details: `auth.setup`, `user.create`, `user.update`, `user.password_change`, `project.create`, `project.update`, `member.set`, `member.remove`, `key.create`, `key.revoke`, `token.create`, `token.revoke`. Issue actions (resolve, ignore, merge) join with FA-16. Entries survive the deletion of their user or project.

@@ -37,6 +37,14 @@ const configSchema = z.object({
   FARO_PROJECT_CACHE_TTL_MS: z.coerce.number().int().min(0).default(60_000),
   FARO_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(2),
   FARO_WORKER_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
+  FARO_SESSION_IDLE_HOURS: z.coerce
+    .number()
+    .positive()
+    .default(24 * 7),
+  FARO_SESSION_MAX_DAYS: z.coerce.number().positive().default(30),
+  /** Defaults to whether FARO_PUBLIC_URL is https. */
+  FARO_COOKIE_SECURE: bool.optional(),
+  FARO_LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(5),
 });
 
 export interface Config {
@@ -55,6 +63,10 @@ export interface Config {
   projectCacheTtlMs: number;
   workerConcurrency: number;
   workerBatchSize: number;
+  sessionIdleMs: number;
+  sessionMaxMs: number;
+  cookieSecure: boolean;
+  loginRateLimitPerMinute: number;
 }
 
 export class ConfigError extends Error {
@@ -91,5 +103,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     projectCacheTtlMs: c.FARO_PROJECT_CACHE_TTL_MS,
     workerConcurrency: c.FARO_WORKER_CONCURRENCY,
     workerBatchSize: c.FARO_WORKER_BATCH_SIZE,
+    sessionIdleMs: c.FARO_SESSION_IDLE_HOURS * 3_600_000,
+    sessionMaxMs: c.FARO_SESSION_MAX_DAYS * 86_400_000,
+    cookieSecure: c.FARO_COOKIE_SECURE ?? c.FARO_PUBLIC_URL?.startsWith('https://') ?? false,
+    loginRateLimitPerMinute: c.FARO_LOGIN_RATE_LIMIT_PER_MINUTE,
   };
 }
