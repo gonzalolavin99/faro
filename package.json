@@ -12,8 +12,8 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "tsc -b packages/protocol/tsconfig.build.json packages/grouping/tsconfig.build.json packages/sdk-core/tsconfig.build.json packages/sdk-node/tsconfig.build.json packages/sdk-browser/tsconfig.build.json packages/cli/tsconfig.build.json && tsc -p apps/server/tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -b packages/protocol/tsconfig.build.json packages/grouping/tsconfig.build.json packages/sdk-core/tsconfig.build.json packages/sdk-node/tsconfig.build.json packages/sdk-browser/tsconfig.build.json packages/cli/tsconfig.build.json && tsc -p apps/server/tsconfig.build.json && npm run build -w @faro/web",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -24,7 +24,8 @@
     "dev": "npm run dev -w @faro/server",
     "db:migrate": "npm run migrate -w @faro/server",
     "demo": "npm run start -w @faro/demo --",
-    "project:create": "npm run project:create -w @faro/server --"
+    "project:create": "npm run project:create -w @faro/server --",
+    "dev:web": "npm run dev -w @faro/web"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -33,6 +34,8 @@
     "@vitest/coverage-v8": "^5.1.2",
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
+    "eslint-plugin-jsx-a11y-x": "^0.2.1",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "fast-check": "^4.11.0",
     "jsdom": "^31.0.1",
     "prettier": "^3.10.2",

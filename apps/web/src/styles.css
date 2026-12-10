@@ -1,0 +1,551 @@
+/*
+ * Theme tokens. Every text/background pair used below meets WCAG 2.2 AA (4.5:1);
+ * test/theme.test.ts checks them for both themes. Dark tokens appear twice: for the system
+ * preference and for an explicit choice (data-theme, see src/theme.tsx).
+ */
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f5f6f8;
+  --fg: #1a1d23;
+  --muted: #555d6b;
+  --border: #d3d8e0;
+  --accent: #1d4ed8;
+  --accent-fg: #ffffff;
+  --focus: #1d4ed8;
+  --spark: #4f6bd8;
+  --badge-fg: #374151;
+  --badge-bg: #e8ebf0;
+  --warn-fg: #8a3b00;
+  --warn-bg: #fff1dc;
+  --error-fg: #9f1239;
+  --error-bg: #ffe4e8;
+  --level-fatal-fg: #ffffff;
+  --level-fatal-bg: #9f1239;
+  --level-error-fg: #9f1239;
+  --level-error-bg: #ffe4e8;
+  --level-warning-fg: #8a3b00;
+  --level-warning-bg: #fff1dc;
+  --level-info-fg: #1e40af;
+  --level-info-bg: #e0e9ff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #0f1115;
+    --surface: #181b22;
+    --fg: #e6e8ec;
+    --muted: #a3aab7;
+    --border: #2f3541;
+    --accent: #8ab4ff;
+    --accent-fg: #0f1115;
+    --focus: #8ab4ff;
+    --spark: #7aa2ff;
+    --badge-fg: #d1d5db;
+    --badge-bg: #2a2f3a;
+    --warn-fg: #ffc78a;
+    --warn-bg: #3a2610;
+    --error-fg: #ffb3c1;
+    --error-bg: #3d1520;
+    --level-fatal-fg: #0f1115;
+    --level-fatal-bg: #ff9fb2;
+    --level-error-fg: #ffb3c1;
+    --level-error-bg: #3d1520;
+    --level-warning-fg: #ffc78a;
+    --level-warning-bg: #3a2610;
+    --level-info-fg: #b5ccff;
+    --level-info-bg: #1c2a4a;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0f1115;
+  --surface: #181b22;
+  --fg: #e6e8ec;
+  --muted: #a3aab7;
+  --border: #2f3541;
+  --accent: #8ab4ff;
+  --accent-fg: #0f1115;
+  --focus: #8ab4ff;
+  --spark: #7aa2ff;
+  --badge-fg: #d1d5db;
+  --badge-bg: #2a2f3a;
+  --warn-fg: #ffc78a;
+  --warn-bg: #3a2610;
+  --error-fg: #ffb3c1;
+  --error-bg: #3d1520;
+  --level-fatal-fg: #0f1115;
+  --level-fatal-bg: #ff9fb2;
+  --level-error-fg: #ffb3c1;
+  --level-error-bg: #3d1520;
+  --level-warning-fg: #ffc78a;
+  --level-warning-bg: #3a2610;
+  --level-info-fg: #b5ccff;
+  --level-info-bg: #1c2a4a;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    15px/1.5 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+
+a {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+main:focus {
+  outline: none;
+}
+
+h1 {
+  font-size: 1.4rem;
+  margin: 0 0 0.75rem;
+}
+
+h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.5rem;
+}
+
+code,
+pre,
+.culprit {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -3rem;
+  background: var(--accent);
+  color: var(--accent-fg);
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  z-index: 10;
+}
+
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+.muted,
+.hint {
+  color: var(--muted);
+}
+
+.hint {
+  font-size: 0.85rem;
+  margin: -0.5rem 0 0;
+}
+
+/* ---- layout ---- */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-wrap: wrap;
+}
+
+.topbar-end {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.brand-light {
+  fill: #f2b705;
+}
+
+.brand-large {
+  font-size: 1.5rem;
+  margin: 0 0 1rem;
+}
+
+.user {
+  color: var(--muted);
+}
+
+.page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 1.25rem;
+}
+
+.page-head {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.splash {
+  text-align: center;
+  margin-top: 30vh;
+  color: var(--muted);
+}
+
+/* ---- forms ---- */
+
+input,
+select,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+input,
+select {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem 0.6rem;
+  min-height: 2.25rem;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.form-narrow {
+  max-width: 24rem;
+  margin: 1rem auto 0;
+  text-align: left;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-weight: 500;
+}
+
+.field-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.button-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.auth {
+  display: flex;
+  justify-content: center;
+  padding: 10vh 1rem;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 24rem;
+  padding: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.notice {
+  border-radius: 6px;
+  padding: 0.6rem 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.notice-error {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+/* ---- issues ---- */
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1rem;
+  overflow-x: auto;
+}
+
+.tab {
+  padding: 0.5rem 0.9rem;
+  color: var(--muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  white-space: nowrap;
+}
+
+.tab[aria-current='page'] {
+  color: var(--fg);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+.tab-count {
+  margin-left: 0.4rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+  font-size: 0.8rem;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.search {
+  display: flex;
+  gap: 0.4rem;
+  flex: 1 1 18rem;
+}
+
+.search .field-inline,
+.search input {
+  flex: 1;
+}
+
+.chips {
+  display: flex;
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.1rem 0.2rem 0.1rem 0.6rem;
+  border-radius: 999px;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+}
+
+.chip button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+}
+
+table.issues {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+table.issues[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.issues th {
+  text-align: left;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.issues td {
+  padding: 0.6rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.issues tbody tr:hover {
+  background: var(--surface);
+}
+
+.col-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.issues th.col-num {
+  text-align: right;
+}
+
+.issue-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.issue-title a {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.culprit {
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.level,
+.badge {
+  font-size: 0.75rem;
+  border-radius: 4px;
+  padding: 0 0.35rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  font-weight: 600;
+}
+
+.badge {
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+}
+
+.badge-warn {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.level-fatal {
+  color: var(--level-fatal-fg);
+  background: var(--level-fatal-bg);
+}
+
+.level-error {
+  color: var(--level-error-fg);
+  background: var(--level-error-bg);
+}
+
+.level-warning {
+  color: var(--level-warning-fg);
+  background: var(--level-warning-bg);
+}
+
+.level-info {
+  color: var(--level-info-fg);
+  background: var(--level-info-bg);
+}
+
+.sparkline {
+  display: block;
+  color: var(--spark);
+}
+
+.sparkline rect {
+  fill: currentColor;
+}
+
+.sparkline-base {
+  stroke: var(--border);
+}
+
+.empty {
+  text-align: center;
+  padding: 3rem 1rem;
+}
+
+.code {
+  text-align: left;
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 1rem;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding: 1rem;
+}
+
+@media (max-width: 720px) {
+  .issues .col-graph,
+  .issues th:nth-child(5),
+  .issues td:nth-child(5) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

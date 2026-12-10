@@ -6,6 +6,7 @@ import type { Db } from './db/index.js';
 import { ApiError } from './http-error.js';
 import { ingestRoutes, MemoryRateLimiter, ProjectCache, type RateLimiter } from './ingest/index.js';
 import type { Queue } from './queue/index.js';
+import { isDashboardRoute, registerWeb, sendDashboard } from './web.js';
 
 export interface AppDeps {
   config: Config;
@@ -79,9 +80,12 @@ export function buildApp({ config, db, queue, ...deps }: AppDeps): FastifyInstan
     });
   }
 
-  app.setNotFoundHandler((_req, reply) =>
-    reply.code(404).send({ error: { code: 'not_found', message: 'Route not found' } }),
-  );
+  const webReady = config.roles.has('web') && registerWeb(app, { root: config.webDir });
+
+  app.setNotFoundHandler((req, reply) => {
+    if (webReady && isDashboardRoute(req)) return sendDashboard(reply);
+    return reply.code(404).send({ error: { code: 'not_found', message: 'Route not found' } });
+  });
 
   app.setErrorHandler((err: { statusCode?: number; message?: string }, req, reply) => {
     if (err instanceof ApiError) {

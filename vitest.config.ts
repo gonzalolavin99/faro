@@ -8,7 +8,7 @@ export default defineConfig({
   // Tests in a browser-like environment (jsdom) resolve through the client environment.
   environments: { client: { resolve: { conditions: ['source', ...defaultClientConditions] } } },
   test: {
-    include: ['packages/*/test/**/*.test.ts', 'apps/*/test/**/*.test.ts'],
+    include: ['packages/*/test/**/*.test.ts', 'apps/*/test/**/*.test.{ts,tsx}'],
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**', 'apps/*/src/**'],

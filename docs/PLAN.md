@@ -348,6 +348,8 @@ An OpenAPI document is generated from the Zod route schemas and published in `do
 
 Dashboard screens: issues list (status tabs, search, sparkline per issue, counts) · issue detail (title, culprit, de-minified stack with code context if available, toggle raw/minified, breadcrumbs timeline, tags distribution, events list, first/last release) · releases · alert rules · project settings, keys & tokens · source maps per release · first-run setup / onboarding ("install the SDK" snippet with the project's DSN).
 
+Dashboard (`apps/web`, FA-17): React + Vite + TanStack Query, a ~100-line History API router (filters in the query string), no UI kit. The `web` role serves the build (`FARO_WEB_DIR`, default `apps/web/dist`) with `Content-Security-Policy: default-src 'self'` and no inline scripts or styles; hashed assets are cached for a year, `index.html` is revalidated, and client-side routes fall back to `index.html` except under `/api`. First-run setup and the empty states (create the first project, "no events yet" with the DSN) live in the scaffold; the full onboarding screen stays in FA-23.
+
 UX baseline: keyboard navigable, WCAG 2.2 AA contrast, dark/light theme, empty states with next steps, all timestamps relative + absolute on hover, URLs encode filters (shareable links).
 
 ---
@@ -440,7 +442,7 @@ One task = one PR titled `FA-xx: …`, tests included, CI green, dependencies me
 | FA-14b | `faro-cli`: releases + sourcemaps upload | FA-14 | Uploads esbuild fixture; reports unmatched maps | ✅ |
 | FA-15 | Auth (users, sessions, first-run setup), projects, members, keys/tokens API, audit log | FA-07 | Permission matrix tests | ✅ |
 | FA-16 | Issues API: list/filter/cursor, detail, events, counts, tags, status changes, merge; OpenAPI | FA-15, FA-10 | API tests | ✅ |
-| FA-17 | Dashboard scaffold (auth, layout, theme) + issues list | FA-16 | Component tests; a11y lint clean | ⬜ |
+| FA-17 | Dashboard scaffold (auth, layout, theme) + issues list; `web` role serves it with CSP | FA-16 | Component tests; a11y lint clean; WCAG AA contrast test; API contract test | ✅ |
 | FA-18 | Issue detail screen (stack, breadcrumbs, tags, events) | FA-17 | XSS payload test | ⬜ |
 | FA-19 | Regressions + ignore conditions; ADR 0006 | FA-10, FA-14 | Tests per transition | ⬜ |
 | FA-20 | Alert rules + outbox + webhook (HMAC, SSRF guard) + file sink + throttling + spike detection | FA-19 | Tests with fake clock | ⬜ |
@@ -505,4 +507,7 @@ Review of r1 by role, as a full software team would do it. Every item below is a
 | Release mgmt | No versioning or publishing process; CLI for source maps missing. | Changesets + provenance (FA-27); `faro-cli` (§5.4, FA-14b). |
 | Tech writing | Only PLAN/PROTOCOL/GROUPING planned. | `OPERATIONS.md`, ADRs, OpenAPI, CHANGELOG. |
 | Eng. management | Backlog lacked status tracking and governance task. | Status column; FA-00. |
+| Product / UX (FA-17) | The issues list had no first-run path: setup creates an admin without projects, and the API gives no DSN without `FARO_PUBLIC_URL`. | Admins create the first project from the empty state; the "no events yet" state shows the DSN (guessed from the dashboard origin, with a hint, when the server has no public URL). |
+| Security (FA-17) | Nothing served the dashboard, so its CSP and caching were undecided; cached data of a logged-out user could survive in memory. | `web` role with a strict CSP and security headers, tested; any `401` or logout drops every cached response. |
+| QA (FA-17) | "Component tests" alone would not catch drift between the dashboard's types and the API, nor contrast regressions. | Contract test against `docs/openapi.json`; contrast test of every theme token pair (AA 4.5:1 text, 3:1 non-text); jsx-a11y strict lint (`eslint-plugin-jsx-a11y-x`, the ESLint 10 fork). |
 | Backend (FA-14) | Multipart upload added a dependency and made retries all-or-nothing; scopes differed between §2 and the API. | One `PUT` per map (§7.2); scopes `releases:write`, `sourcemaps:write`, `project:read` everywhere. |

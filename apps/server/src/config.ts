@@ -1,4 +1,8 @@
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+
+/** Where `npm run build` puts the dashboard (apps/web/dist), from src/ or dist/ alike. */
+export const DEFAULT_WEB_DIR = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 
 export const ROLES = ['ingest', 'worker', 'api', 'web'] as const;
 export type Role = (typeof ROLES)[number];
@@ -48,6 +52,8 @@ const configSchema = z.object({
   FARO_SOURCEMAP_MAX_FILE_MB: z.coerce.number().positive().default(20),
   FARO_SOURCEMAP_MAX_RELEASE_MB: z.coerce.number().positive().default(50),
   FARO_SOURCEMAP_CACHE_MB: z.coerce.number().positive().default(256),
+  /** Built dashboard served by the `web` role; defaults to apps/web/dist. */
+  FARO_WEB_DIR: z.string().optional(),
 });
 
 export interface Config {
@@ -73,6 +79,7 @@ export interface Config {
   sourcemapMaxFileBytes: number;
   sourcemapMaxReleaseBytes: number;
   sourcemapCacheBytes: number;
+  webDir: string;
 }
 
 export class ConfigError extends Error {
@@ -116,5 +123,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     sourcemapMaxFileBytes: Math.floor(c.FARO_SOURCEMAP_MAX_FILE_MB * 1024 * 1024),
     sourcemapMaxReleaseBytes: Math.floor(c.FARO_SOURCEMAP_MAX_RELEASE_MB * 1024 * 1024),
     sourcemapCacheBytes: Math.floor(c.FARO_SOURCEMAP_CACHE_MB * 1024 * 1024),
+    webDir: c.FARO_WEB_DIR ?? DEFAULT_WEB_DIR,
   };
 }

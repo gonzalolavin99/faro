@@ -32,6 +32,7 @@ Requires Node ≥ 22 and PostgreSQL ≥ 15 (Redis 7 optional).
 npm ci
 cp apps/server/.env.example apps/server/.env   # set FARO_DATABASE_URL
 npm run dev                                    # server: ingest, worker, API (migrates on boot)
+npm run dev:web                                # dashboard with hot reload on :5173 (proxies /api)
 
 # in another terminal: create a project and send the demo's errors
 npm run project:create -- --slug demo --root "$PWD"   # prints FARO_DSN=…
@@ -40,7 +41,7 @@ FARO_DSN=<printed dsn> npm run demo                    # or: npm run demo -- cra
 npm run check          # format, lint, typecheck, tests
 ```
 
-The issues appear in the `issues` table (the dashboard arrives in milestone M5).
+Open the dashboard (`http://localhost:5173` in development; after `npm run build` the server serves it itself at `http://localhost:3000`): the first visit creates the admin account, then a project and its DSN.
 
 Database tests create throwaway databases through `FARO_TEST_DATABASE_URL` (a role allowed to `CREATE DATABASE`); without it they are skipped locally and required in CI.
 
