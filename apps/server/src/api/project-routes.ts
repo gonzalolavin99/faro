@@ -42,9 +42,9 @@ export const settingsSchema = z
   .partial()
   .strict();
 
-const createProjectBody = z.object({ slug: slugSchema, name: nameSchema });
+export const createProjectBody = z.object({ slug: slugSchema, name: nameSchema });
 /** PATCH semantics: given keys replace, `null` removes a setting, absent keys are kept. */
-const updateProjectBody = z
+export const updateProjectBody = z
   .object({
     name: nameSchema.optional(),
     settings: z
@@ -63,16 +63,16 @@ const updateProjectBody = z
       }),
   })
   .refine((b) => b.name !== undefined || b.settings !== undefined, { error: 'nothing to update' });
-const memberBody = z.object({ email: emailSchema, role: z.enum(['owner', 'member']) });
-const keyBody = z.object({ label: labelSchema.default('default') });
-const tokenBody = z.object({
+export const memberBody = z.object({ email: emailSchema, role: z.enum(['owner', 'member']) });
+export const keyBody = z.object({ label: labelSchema.default('default') });
+export const tokenBody = z.object({
   label: labelSchema,
   scopes: z
     .array(z.enum(TOKEN_SCOPES))
     .min(1)
     .transform((s) => [...new Set(s)]),
 });
-const auditQuery = z.object({
+export const auditQuery = z.object({
   before: idParam.optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });

@@ -10,7 +10,8 @@
     "dev": "tsx watch src/main.ts",
     "start": "node dist/main.js",
     "migrate": "tsx src/migrate-cli.ts",
-    "project:create": "tsx src/cli/create-project.ts"
+    "project:create": "tsx src/cli/create-project.ts",
+    "openapi": "tsx src/openapi-cli.ts"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",

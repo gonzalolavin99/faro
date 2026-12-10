@@ -60,8 +60,11 @@ export interface ApiTokensTable {
 export type IssueStatus = 'unresolved' | 'resolved' | 'ignored';
 export type IssueLevel = 'fatal' | 'error' | 'warning' | 'info';
 
+/** Set when an issue is ignored; the worker re-opens it when a condition is met (FA-19). */
 export interface IgnoreCondition {
-  untilEvents?: number;
+  /** Absolute `event_count` at which the issue re-opens (count at ignore time + N). */
+  untilEventCount?: number;
+  /** ISO time after which a new event re-opens the issue. */
   untilDate?: string;
 }
 

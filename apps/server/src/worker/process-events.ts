@@ -244,6 +244,21 @@ export class EventProcessor {
     }
   }
 
+  private async bumpIssue(
+    trx: Transaction<Database>,
+    issueId: string,
+    n: number,
+    lastSeen: Date,
+    lastRelease: string | null,
+  ): Promise<void> {
+    await sql`
+      UPDATE issues SET
+        event_count = event_count + ${n},
+        last_seen = greatest(last_seen, ${lastSeen}),
+        last_release = coalesce(${lastRelease}, last_release)
+      WHERE id = ${issueId}`.execute(trx);
+  }
+
   private async store(
     trx: Transaction<Database>,
     items: Prepared[],
@@ -332,19 +347,29 @@ export class EventProcessor {
         issueId = r.id;
         newIssue = r.inserted;
         if (newIssue) {
-          await trx
+          const alias = await trx
             .insertInto('issue_fingerprints')
             .values({ project_id: g.projectId, fingerprint: g.fingerprint, issue_id: issueId })
             .onConflict((oc) => oc.doNothing())
-            .execute();
+            .returning('issue_id')
+            .executeTakeFirst();
+          if (!alias) {
+            // A merge committed after our alias lookup: the fingerprint now belongs to another
+            // issue. Drop the issue we just created and count the events there instead.
+            const target = await trx
+              .selectFrom('issue_fingerprints')
+              .select('issue_id')
+              .where('project_id', '=', g.projectId)
+              .where('fingerprint', '=', g.fingerprint)
+              .executeTakeFirstOrThrow();
+            await trx.deleteFrom('issues').where('id', '=', issueId).execute();
+            issueId = target.issue_id;
+            newIssue = false;
+            await this.bumpIssue(trx, issueId, n, last.occurredAt, lastRelease);
+          }
         }
       } else {
-        await sql`
-          UPDATE issues SET
-            event_count = event_count + ${n},
-            last_seen = greatest(last_seen, ${last.occurredAt}),
-            last_release = coalesce(${lastRelease}, last_release)
-          WHERE id = ${issueId}`.execute(trx);
+        await this.bumpIssue(trx, issueId, n, last.occurredAt, lastRelease);
       }
       for (const p of g.items) {
         processed.push({

@@ -6,13 +6,13 @@ import { emailSchema, nameSchema, passwordSchema } from './auth-routes.js';
 import type { ApiOptions } from './index.js';
 import { audit, idParam, isUniqueViolation, parse, requireAdmin } from './shared.js';
 
-const createBody = z.object({
+export const createUserBody = z.object({
   email: emailSchema,
   name: nameSchema,
   password: passwordSchema,
   isAdmin: z.boolean().default(false),
 });
-const updateBody = z
+export const updateUserBody = z
   .object({ name: nameSchema, isAdmin: z.boolean(), disabled: z.boolean() })
   .partial()
   .refine((b) => Object.keys(b).length > 0, { error: 'nothing to update' });
@@ -40,7 +40,7 @@ export function userRoutes(app: FastifyInstance, { db }: ApiOptions): void {
 
   app.post('/users', async (req, reply) => {
     const admin = requireAdmin(req);
-    const body = parse(createBody, req.body);
+    const body = parse(createUserBody, req.body);
     const passwordHash = await hashPassword(body.password);
     try {
       const user = await db.transaction().execute(async (trx) => {
@@ -74,7 +74,7 @@ export function userRoutes(app: FastifyInstance, { db }: ApiOptions): void {
   app.patch<{ Params: { userId: string } }>('/users/:userId', async (req) => {
     const admin = requireAdmin(req);
     const id = parse(idParam, req.params.userId);
-    const body = parse(updateBody, req.body);
+    const body = parse(updateUserBody, req.body);
     if (id === admin.id && (body.isAdmin === false || body.disabled === true)) {
       throw new ApiError(400, 'cannot_modify_self', 'You cannot remove your own admin access');
     }

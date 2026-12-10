@@ -7,6 +7,8 @@ import { ApiError } from '../http-error.js';
 import type { ProjectCache, RateLimiter } from '../ingest/index.js';
 import type { Queue } from '../queue/index.js';
 import { authRoutes } from './auth-routes.js';
+import { issueRoutes } from './issue-routes.js';
+import { buildOpenApi } from './openapi.js';
 import { projectRoutes } from './project-routes.js';
 import { releaseRoutes } from './release-routes.js';
 import { userRoutes } from './user-routes.js';
@@ -68,6 +70,10 @@ export function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise<void>
   authRoutes(app, opts);
   userRoutes(app, opts);
   projectRoutes(app, opts);
+  issueRoutes(app, opts);
+
+  let openapi: Record<string, unknown> | undefined;
+  app.get('/openapi.json', () => (openapi ??= buildOpenApi()));
   // A child context (its own body parser); pass only our options, not the parent's `prefix`.
   const { db, config, projects, rateLimiter, queue } = opts;
   void app.register(releaseRoutes, { db, config, projects, rateLimiter, queue });

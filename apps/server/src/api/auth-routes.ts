@@ -24,9 +24,13 @@ export const passwordSchema = z
   .max(PASSWORD_MAX);
 export const nameSchema = z.string().trim().min(1).max(200);
 
-const loginBody = z.object({ email: emailSchema, password: z.string().max(PASSWORD_MAX) });
-const setupBody = z.object({ email: emailSchema, name: nameSchema, password: passwordSchema });
-const passwordBody = z.object({
+export const loginBody = z.object({ email: emailSchema, password: z.string().max(PASSWORD_MAX) });
+export const setupBody = z.object({
+  email: emailSchema,
+  name: nameSchema,
+  password: passwordSchema,
+});
+export const passwordBody = z.object({
   currentPassword: z.string().max(PASSWORD_MAX),
   newPassword: passwordSchema,
 });

@@ -1,6 +1,6 @@
 # Management API (`/api/v1`)
 
-Used by the dashboard (session cookie) and, for a few endpoints, by CI (secret API tokens). The full OpenAPI document arrives with the issues API (FA-16); this page covers authentication, authorization and project administration (FA-15).
+Used by the dashboard (session cookie) and, for a few endpoints, by CI (secret API tokens). The OpenAPI 3.1 document is generated from the same Zod schemas that validate requests: [`docs/openapi.json`](openapi.json), also served at `/api/v1/openapi.json` (regenerate with `npm run openapi -w @faro/server`; a test fails when it is stale or a route is undocumented).
 
 All errors have one shape: `{ "error": { "code": "…", "message": "…", "details"?: … } }`. Responses are never cached (`Cache-Control: no-store`) and no CORS headers are sent: the API is same-origin.
 
@@ -79,6 +79,28 @@ These endpoints accept a session (dashboard) **or** a secret API token (CI). Tok
 - Uploading schedules a re-symbolication of the release's events from the last 24 hours (one job per release per 30 s). Events keep their issue: the fingerprint is fixed when an event is first processed, so upload maps **before** deploying.
 - Frames without a matching map keep their minified location and are flagged `unresolved`; the event is never dropped.
 
+## Issues
+
+Every member of a project can read and triage its issues. Issues of other projects answer `404`.
+
+| Method | Path | |
+|---|---|---|
+| GET | `/projects/:id/issues` | `status` (`unresolved` default, `resolved`, `ignored`, `all`), `level`, `release`, `environment`, `q` (title or culprit, literal text), `sort` (`last_seen`, `first_seen`, `events`), `limit` (≤ 100), `cursor`. Each issue has `stats24h`: events per hour for the sparkline. |
+| GET | `/projects/:id/issues/summary` | counts per status (tabs) |
+| GET | `/issues/:id` | detail, `fingerprintInput` (why it grouped), `mergedFingerprints`, `latestEvent` (by arrival) |
+| PATCH | `/issues/:id` | `{ assigneeId }`: a project member, or `null` |
+| GET | `/issues/:id/events?cursor&limit` | newest first: id, time, release, environment, message, user id |
+| GET | `/issues/:id/events/:eventId` | full payload (with `minified` frames when source maps applied) |
+| GET | `/issues/:id/counts?range=24h\|7d\|30d\|90d` | hourly (24h, 7d) or daily points, gaps filled with 0 |
+| GET | `/issues/:id/tags?limit=10` | top values per tag key with the key's total |
+| POST | `/issues/:id/status` | `{ status: 'resolved', inNextRelease? }` · `{ status: 'ignored', untilEvents?, untilDate? }` · `{ status: 'unresolved' }` |
+| POST | `/issues/merge` | `{ issueIds, into? }`: same project only |
+
+- Cursors are opaque and tied to their `sort`; a cursor from another sort answers `400 invalid_cursor`. Pages are keyset-based: stable while new events arrive.
+- **Resolve in next release** records the project's latest release; events from it or older releases will not re-open the issue (regressions, FA-19). It needs at least one release (`400 no_release`).
+- **Ignore** without conditions is forever. `untilEvents: N` stores the absolute event count to re-open at; `untilDate` re-opens on the first event after that time (applied by the worker, FA-19).
+- **Merge** moves fingerprints, events, hourly counts and tag values to the kept issue (`into`, default the first id) and deletes the others; later events with any of the fingerprints join the kept issue. If the worker races a merge, it follows the new alias instead of keeping a duplicate issue.
+
 ## Audit log
 
-Every administrative change is recorded with the actor, target and details: `auth.setup`, `user.create`, `user.update`, `user.password_change`, `project.create`, `project.update`, `member.set`, `member.remove`, `key.create`, `key.revoke`, `token.create`, `token.revoke`, `release.create`, `sourcemap.upload` (with `via: user|token`). Issue actions (resolve, ignore, merge) join with FA-16. Entries survive the deletion of their user or project.
+Every administrative change is recorded with the actor, target and details: `auth.setup`, `user.create`, `user.update`, `user.password_change`, `project.create`, `project.update`, `member.set`, `member.remove`, `key.create`, `key.revoke`, `token.create`, `token.revoke`, `release.create`, `sourcemap.upload` (with `via: user|token`), `issue.resolve`, `issue.ignore`, `issue.reopen`, `issue.assign`, `issue.merge`. Entries survive the deletion of their user or project.

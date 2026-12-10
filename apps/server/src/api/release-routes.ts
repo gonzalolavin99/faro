@@ -18,7 +18,7 @@ const artifactSchema = z
   .max(1000)
   .regex(/^(~\/|https?:\/\/)\S+$/, 'must be a URL or start with ~/ (e.g. ~/assets/app.js)')
   .transform((n) => n.replace(/[?#].*$/, ''));
-const listQuery = z.object({
+export const releaseListQuery = z.object({
   before: idParam.optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
@@ -134,7 +134,7 @@ export function releaseRoutes(app: FastifyInstance, opts: ApiOptions): Promise<v
         access: 'read',
         scope: 'project:read',
       });
-      const q = parse(listQuery, req.query);
+      const q = parse(releaseListQuery, req.query);
       const rows = await db
         .selectFrom('releases as r')
         .leftJoin('sourcemaps as s', 's.release_id', 'r.id')
