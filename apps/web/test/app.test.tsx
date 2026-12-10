@@ -210,6 +210,16 @@ describe('navigation', () => {
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy();
   });
 
+  it('moves focus to the main content after a client-side navigation', async () => {
+    fakeApi(base);
+    renderApp(<App />, '/projects/7/issues');
+    await screen.findByRole('heading', { name: /Issues · Shop/ });
+    expect(document.activeElement).toBe(document.body); // not on the first load
+    fireEvent.change(screen.getByLabelText('Project'), { target: { value: '9' } });
+    await screen.findByRole('heading', { name: /Issues · Blog/ });
+    expect(document.activeElement?.id).toBe('main');
+  });
+
   it('has a skip link to the main content', async () => {
     fakeApi(base);
     renderApp(<App />, '/projects/7/issues');

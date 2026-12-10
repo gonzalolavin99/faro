@@ -5,7 +5,8 @@ import { ErrorNotice } from './components/ErrorNotice';
 import { Layout } from './components/Layout';
 import { LoginPage, SetupPage } from './pages/AuthPages';
 import { IssuesPage } from './pages/IssuesPage';
-import { IssuePage, NoProjectsPage, NotFoundPage } from './pages/OtherPages';
+import { IssueDetailPage } from './pages/IssueDetailPage';
+import { NoProjectsPage, NotFoundPage } from './pages/OtherPages';
 import { ME_KEY } from './query';
 import { matchPath, useRouter } from './router';
 import type { Me } from './types';
@@ -87,7 +88,14 @@ function Routes({ me }: { me: Me }) {
   const path = location.pathname;
   const projectMatch = matchPath('/projects/:projectId/issues', path);
   const issueMatch = matchPath('/issues/:issueId', path);
-  const projectId = projectMatch?.projectId;
+  const issueId = issueMatch?.issueId;
+  // Same query as the issue page (shared cache): tells the header which project it belongs to.
+  const issue = useQuery({
+    queryKey: ['issue', issueId],
+    queryFn: () => api.issue(issueId ?? ''),
+    enabled: issueId !== undefined,
+  });
+  const projectId = projectMatch?.projectId ?? (issueId ? issue.data?.projectId : undefined);
   const project = me.projects.find((p) => p.id === projectId);
 
   // "/" opens the last used project (or the first one).
@@ -110,7 +118,7 @@ function Routes({ me }: { me: Me }) {
   if (home) content = target ? null : <NoProjectsPage me={me} />;
   else if (projectMatch)
     content = project ? <IssuesPage project={project} /> : <NotFoundPage what="Project" />;
-  else if (issueMatch?.issueId) content = <IssuePage issueId={issueMatch.issueId} />;
+  else if (issueId) content = <IssueDetailPage issueId={issueId} />;
   else content = <NotFoundPage />;
 
   return (

@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type SubmitEvent } from 'react';
-import { api, ApiError } from '../api';
+import { api } from '../api';
 import { ErrorNotice } from '../components/ErrorNotice';
 import { ME_KEY } from '../query';
 import { Link, useRouter } from '../router';
@@ -76,37 +76,6 @@ export function NoProjectsPage({ me }: { me: Me }) {
           Create project
         </button>
       </form>
-    </div>
-  );
-}
-
-/** Minimal issue page; the full detail screen (stack, breadcrumbs, tags, events) is FA-18. */
-export function IssuePage({ issueId }: { issueId: string }) {
-  const issue = useQuery({ queryKey: ['issue', issueId], queryFn: () => api.issue(issueId) });
-  if (issue.isPending) {
-    return (
-      <p className="page muted" role="status">
-        Loading issue…
-      </p>
-    );
-  }
-  if (issue.isError) {
-    return issue.error instanceof ApiError && issue.error.status === 404 ? (
-      <NotFoundPage what="Issue" />
-    ) : (
-      <div className="page">
-        <ErrorNotice error={issue.error} />
-      </div>
-    );
-  }
-  const i = issue.data;
-  return (
-    <div className="page">
-      <p>
-        <Link to={`/projects/${encodeURIComponent(i.projectId)}/issues`}>← Issues</Link>
-      </p>
-      <h1 className="issue-heading">{i.title}</h1>
-      {i.culprit !== null && <p className="culprit">{i.culprit}</p>}
     </div>
   );
 }

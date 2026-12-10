@@ -1,8 +1,15 @@
-const W = 96;
-const H = 24;
-
-/** Bar sparkline of hourly event counts (no chart library, PLAN §3.2). */
-export function Sparkline({ points, label }: { points: readonly number[]; label: string }) {
+/** Bar sparkline of event counts (no chart library, PLAN §3.2). */
+export function Sparkline({
+  points,
+  label,
+  width: W = 96,
+  height: H = 24,
+}: {
+  points: readonly number[];
+  label: string;
+  width?: number;
+  height?: number;
+}) {
   const max = Math.max(1, ...points);
   const n = Math.max(1, points.length);
   const bw = W / n;

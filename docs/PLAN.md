@@ -443,7 +443,7 @@ One task = one PR titled `FA-xx: …`, tests included, CI green, dependencies me
 | FA-15 | Auth (users, sessions, first-run setup), projects, members, keys/tokens API, audit log | FA-07 | Permission matrix tests | ✅ |
 | FA-16 | Issues API: list/filter/cursor, detail, events, counts, tags, status changes, merge; OpenAPI | FA-15, FA-10 | API tests | ✅ |
 | FA-17 | Dashboard scaffold (auth, layout, theme) + issues list; `web` role serves it with CSP | FA-16 | Component tests; a11y lint clean; WCAG AA contrast test; API contract test | ✅ |
-| FA-18 | Issue detail screen (stack, breadcrumbs, tags, events) | FA-17 | XSS payload test | ⬜ |
+| FA-18 | Issue detail screen (stack, breadcrumbs, tags, events, trend) + triage actions | FA-17 | XSS payload test (every field); lint bans `dangerouslySetInnerHTML` | ✅ |
 | FA-19 | Regressions + ignore conditions; ADR 0006 | FA-10, FA-14 | Tests per transition | ⬜ |
 | FA-20 | Alert rules + outbox + webhook (HMAC, SSRF guard) + file sink + throttling + spike detection | FA-19 | Tests with fake clock | ⬜ |
 | FA-21 | Retention + partition maintenance job | FA-07 | Drops old partitions in test | ⬜ |
@@ -510,4 +510,7 @@ Review of r1 by role, as a full software team would do it. Every item below is a
 | Product / UX (FA-17) | The issues list had no first-run path: setup creates an admin without projects, and the API gives no DSN without `FARO_PUBLIC_URL`. | Admins create the first project from the empty state; the "no events yet" state shows the DSN (guessed from the dashboard origin, with a hint, when the server has no public URL). |
 | Security (FA-17) | Nothing served the dashboard, so its CSP and caching were undecided; cached data of a logged-out user could survive in memory. | `web` role with a strict CSP and security headers, tested; any `401` or logout drops every cached response. |
 | QA (FA-17) | "Component tests" alone would not catch drift between the dashboard's types and the API, nor contrast regressions. | Contract test against `docs/openapi.json`; contrast test of every theme token pair (AA 4.5:1 text, 3:1 non-text); jsx-a11y strict lint (`eslint-plugin-jsx-a11y-x`, the ESLint 10 fork). |
+| Product (FA-18) | The detail screen could show an issue but not act on it, although the status API (resolve, in next release, ignore until N / date, reopen) existed. | Triage actions on the detail screen; the list and tab counts refresh. Assignment needs a member picker: FA-23. |
+| Security / QA (FA-18) | "XSS payload test" covered only the title in practice. | One test puts payloads in every rendered field (title, culprit, exception chain, frames, raw stack, breadcrumbs and their data, context incl. a `javascript:` URL, tags, extra, events list, tag distribution) and checks no element, link or handler is created; ESLint forbids `dangerouslySetInnerHTML` in the dashboard. |
+| UX (FA-18) | Client-side navigation left focus where it was. | Focus moves to the main content on route changes; the selected event and trend range live in the URL. |
 | Backend (FA-14) | Multipart upload added a dependency and made retries all-or-nothing; scopes differed between §2 and the API. | One `PUT` per map (§7.2); scopes `releases:write`, `sourcemaps:write`, `project:read` everywhere. |

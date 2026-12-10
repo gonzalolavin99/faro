@@ -1,11 +1,18 @@
 import type {
+  Counts,
+  CountsRange,
+  EventList,
   Issue,
+  IssueDetail,
   IssueList,
   IssueStatus,
   IssueSummary,
   Level,
   Me,
   PublicKey,
+  StatusChange,
+  StoredEvent,
+  TagDistribution,
   User,
 } from './types';
 
@@ -103,7 +110,23 @@ export const api = {
       undefined,
       signal ? { signal } : {},
     ),
-  issue: (issueId: string) => request<Issue>('GET', `/issues/${enc(issueId)}`),
+  issue: (issueId: string) => request<IssueDetail>('GET', `/issues/${enc(issueId)}`),
+  issueEvents: (issueId: string, cursor?: string) =>
+    request<EventList>(
+      'GET',
+      `/issues/${enc(issueId)}/events${cursor ? `?cursor=${enc(cursor)}` : ''}`,
+    ),
+  issueEvent: (issueId: string, eventId: string) =>
+    request<{ receivedAt: string; event: StoredEvent }>(
+      'GET',
+      `/issues/${enc(issueId)}/events/${enc(eventId)}`,
+    ),
+  issueCounts: (issueId: string, range: CountsRange) =>
+    request<Counts>('GET', `/issues/${enc(issueId)}/counts?range=${range}`),
+  issueTags: (issueId: string) =>
+    request<{ tags: TagDistribution[] }>('GET', `/issues/${enc(issueId)}/tags`),
+  setIssueStatus: (issueId: string, body: StatusChange) =>
+    request<Issue>('POST', `/issues/${enc(issueId)}/status`, body),
   issueSummary: (projectId: string) =>
     request<IssueSummary>('GET', `/projects/${enc(projectId)}/issues/summary`),
   createProject: (body: { name: string; slug: string }) =>

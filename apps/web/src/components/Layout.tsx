@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { api } from '../api';
 import { ME_KEY } from '../query';
 import { Link, useRouter } from '../router';
@@ -15,7 +15,16 @@ export function Layout({
   projectId: string | undefined;
   children: ReactNode;
 }) {
-  const { navigate } = useRouter();
+  const { navigate, location } = useRouter();
+  // After a client-side navigation, move focus to the new page like a full load would
+  // (screen readers announce it; Tab starts from the content). Not on the first render.
+  const mainRef = useRef<HTMLElement>(null);
+  const firstPath = useRef(location.pathname);
+  useEffect(() => {
+    if (location.pathname === firstPath.current) return;
+    firstPath.current = '';
+    mainRef.current?.focus();
+  }, [location.pathname]);
   const { theme, setTheme } = useTheme();
   const qc = useQueryClient();
   const logout = useMutation({
@@ -91,7 +100,7 @@ export function Layout({
           </button>
         </div>
       </header>
-      <main id="main" tabIndex={-1}>
+      <main id="main" tabIndex={-1} ref={mainRef}>
         {children}
       </main>
     </div>

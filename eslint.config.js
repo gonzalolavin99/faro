@@ -52,6 +52,19 @@ export default tseslint.config(
     ...reactHooks.configs.flat.recommended,
   },
   {
+    // Event data is attacker-controlled (PLAN §10): the dashboard renders it as text only.
+    files: ['apps/web/src/**/*.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: 'Never render HTML: event data is untrusted. Render text.',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/test/**/*.{ts,tsx}', '**/*.test.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'off',
