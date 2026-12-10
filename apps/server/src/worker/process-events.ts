@@ -3,12 +3,14 @@ import type { FaroEvent } from '@faro/protocol';
 import { sql, type Transaction } from 'kysely';
 import type { Db } from '../db/index.js';
 import { ensureEventPartitions, partitionName, utcDay } from '../db/partitions.js';
-import type { Database } from '../db/schema.js';
+import type { Database, IgnoreCondition, IssueStatus } from '../db/schema.js';
 import type { EventJobPayload } from '../ingest/index.js';
 import type { ProjectCache } from '../ingest/index.js';
 import type { Job } from '../queue/index.js';
 import type { Symbolicator } from '../sourcemaps/symbolicate.js';
+import { compareReleases, loadFirstSeen } from '../releases/order.js';
 import { REPROCESS_JOB_KIND, reprocessRelease, type ReprocessJobPayload } from './reprocess.js';
+import { decideTransition, type IssueState, type Transition } from './transitions.js';
 
 /** Client clocks are not trusted beyond this skew into the future. */
 const MAX_FUTURE_SKEW_MS = 5 * 60_000;
@@ -22,8 +24,17 @@ export interface ProcessedEvent {
   newIssue: boolean;
 }
 
+/** An issue re-opened by this batch's events (FA-19); input for alerts (FA-20). */
+export interface IssueTransition {
+  projectId: string;
+  issueId: string;
+  kind: Transition['kind'];
+  at: Date;
+}
+
 export interface BatchOutcome {
   processed: ProcessedEvent[];
+  transitions: IssueTransition[];
   duplicates: string[];
   /** Jobs dropped on purpose (unknown project, malformed payload): acked, not retried. */
   dropped: string[];
@@ -105,6 +116,7 @@ export class EventProcessor {
   async process(jobs: Job[]): Promise<BatchOutcome> {
     const outcome: BatchOutcome = {
       processed: [],
+      transitions: [],
       duplicates: [],
       dropped: [],
       failures: new Map(),
@@ -147,8 +159,9 @@ export class EventProcessor {
     return outcome;
   }
 
-  private merge(into: BatchOutcome, r: Pick<BatchOutcome, 'processed' | 'duplicates'>): void {
+  private merge(into: BatchOutcome, r: Stored): void {
     into.processed.push(...r.processed);
+    into.transitions.push(...r.transitions);
     into.duplicates.push(...r.duplicates);
   }
 
@@ -250,19 +263,20 @@ export class EventProcessor {
     n: number,
     lastSeen: Date,
     lastRelease: string | null,
-  ): Promise<void> {
-    await sql`
+  ): Promise<StateRow> {
+    const r = await sql<StateRow>`
       UPDATE issues SET
         event_count = event_count + ${n},
         last_seen = greatest(last_seen, ${lastSeen}),
         last_release = coalesce(${lastRelease}, last_release)
-      WHERE id = ${issueId}`.execute(trx);
+      WHERE id = ${issueId}
+      RETURNING ${sql.raw(STATE_COLUMNS)}`.execute(trx);
+    const row = r.rows[0];
+    if (!row) throw new Error(`issue ${issueId} vanished during the batch`);
+    return row;
   }
 
-  private async store(
-    trx: Transaction<Database>,
-    items: Prepared[],
-  ): Promise<Pick<BatchOutcome, 'processed' | 'duplicates'>> {
+  private async store(trx: Transaction<Database>, items: Prepared[]): Promise<Stored> {
     // 1. Dedupe (ADR 0002). Duplicates inside the batch are dropped too.
     const unique = new Map<string, Prepared>();
     for (const p of items) unique.set(`${p.projectId}:${p.event.eventId.toLowerCase()}`, p);
@@ -286,7 +300,7 @@ export class EventProcessor {
       if (fresh.has(key) && unique.get(key) === p) todo.push(p);
       else duplicates.push(p.job.id);
     }
-    if (todo.length === 0) return { processed: [], duplicates };
+    if (todo.length === 0) return { processed: [], transitions: [], duplicates };
 
     // 2. Group by issue fingerprint; consistent lock order avoids deadlocks between workers.
     const groups = new Map<string, Group>();
@@ -322,6 +336,7 @@ export class EventProcessor {
 
     // 4. One upsert per issue with the aggregated count.
     const processed: ProcessedEvent[] = [];
+    const reopenable = new Map<string, { projectId: string; state: StateRow; items: Prepared[] }>();
     for (const g of ordered) {
       const first = g.items.reduce((a, b) => (a.occurredAt <= b.occurredAt ? a : b));
       const last = g.items.reduce((a, b) => (a.occurredAt >= b.occurredAt ? a : b));
@@ -329,8 +344,9 @@ export class EventProcessor {
       const lastRelease = last.event.release ?? null;
       let issueId = aliases.get(g.key);
       let newIssue = false;
+      let state: StateRow;
       if (issueId === undefined) {
-        const row = await sql<{ id: string; inserted: boolean }>`
+        const row = await sql<StateRow & { id: string; inserted: boolean }>`
           INSERT INTO issues (project_id, fingerprint, fingerprint_version, fingerprint_input, type,
             title, culprit, level, first_seen, last_seen, event_count, first_release, last_release)
           VALUES (${g.projectId}, ${g.fingerprint}, ${FINGERPRINT_VERSION}, ${first.fingerprintInput},
@@ -341,11 +357,12 @@ export class EventProcessor {
             last_seen = greatest(issues.last_seen, EXCLUDED.last_seen),
             first_seen = least(issues.first_seen, EXCLUDED.first_seen),
             last_release = coalesce(EXCLUDED.last_release, issues.last_release)
-          RETURNING id, (xmax = 0) AS inserted`.execute(trx);
+          RETURNING id, (xmax = 0) AS inserted, ${sql.raw(STATE_COLUMNS)}`.execute(trx);
         const r = row.rows[0];
         if (!r) throw new Error('issue upsert returned no row');
         issueId = r.id;
         newIssue = r.inserted;
+        state = r;
         if (newIssue) {
           const alias = await trx
             .insertInto('issue_fingerprints')
@@ -365,11 +382,21 @@ export class EventProcessor {
             await trx.deleteFrom('issues').where('id', '=', issueId).execute();
             issueId = target.issue_id;
             newIssue = false;
-            await this.bumpIssue(trx, issueId, n, last.occurredAt, lastRelease);
+            state = await this.bumpIssue(trx, issueId, n, last.occurredAt, lastRelease);
           }
         }
       } else {
-        await this.bumpIssue(trx, issueId, n, last.occurredAt, lastRelease);
+        state = await this.bumpIssue(trx, issueId, n, last.occurredAt, lastRelease);
+      }
+      if (!newIssue && state.status !== 'unresolved') {
+        // Several fingerprints of one batch can share a (merged) issue: the last update has
+        // the final count, and all their events count.
+        const seen = reopenable.get(issueId);
+        reopenable.set(issueId, {
+          projectId: g.projectId,
+          state,
+          items: [...(seen?.items ?? []), ...g.items],
+        });
       }
       for (const p of g.items) {
         processed.push({
@@ -382,6 +409,7 @@ export class EventProcessor {
       }
     }
     const issueOf = new Map(processed.map((x) => [x.jobId, x.issueId]));
+    const transitions = await this.applyTransitions(trx, reopenable);
 
     // 5. Events.
     await trx
@@ -451,6 +479,64 @@ export class EventProcessor {
         )
         .execute();
     }
-    return { processed, duplicates };
+    return { processed, transitions, duplicates };
   }
+
+  /** Regressions and ignore conditions (PLAN §7.4, ADR 0006), inside the batch transaction. */
+  private async applyTransitions(
+    trx: Transaction<Database>,
+    reopenable: Map<string, { projectId: string; state: StateRow; items: Prepared[] }>,
+  ): Promise<IssueTransition[]> {
+    const out: IssueTransition[] = [];
+    // Issue id order, like every other lock in the batch (ADR 0005).
+    const ordered = [...reopenable].sort(([a], [b]) => (BigInt(a) < BigInt(b) ? -1 : 1));
+    for (const [issueId, { projectId, state: row, items }] of ordered) {
+      const state: IssueState = {
+        status: row.status,
+        eventCount: Number(row.event_count),
+        resolvedAt: row.resolved_at,
+        resolvedInRelease: row.resolved_in_release,
+        ignoredUntil: row.ignored_until,
+      };
+      const events = items.map((p) => ({
+        release: p.event.release ?? null,
+        receivedAt: p.receivedAt,
+        occurredAt: p.occurredAt,
+      }));
+      let newer: (release: string) => boolean = () => false;
+      const base = state.resolvedInRelease;
+      if (state.status === 'resolved' && base !== null) {
+        const releases = events.flatMap((e) => (e.release === null ? [] : [e.release]));
+        const firstSeen = await loadFirstSeen(trx, projectId, [base, ...releases]);
+        newer = (release) => compareReleases(release, base, firstSeen) > 0;
+      }
+      const t = decideTransition(state, events, newer);
+      if (!t) continue;
+      await trx
+        .updateTable('issues')
+        .set({
+          status: 'unresolved',
+          ignored_until: null,
+          resolved_at: null,
+          resolved_in_release: null,
+          ...(t.kind === 'regressed' ? { regressed_at: t.at } : {}),
+        })
+        .where('id', '=', issueId)
+        .execute();
+      out.push({ projectId, issueId, kind: t.kind, at: t.at });
+    }
+    return out;
+  }
+}
+
+type Stored = Pick<BatchOutcome, 'processed' | 'transitions' | 'duplicates'>;
+
+/** Issue columns the transitions need, returned by the count updates. */
+const STATE_COLUMNS = 'status, event_count, resolved_at, resolved_in_release, ignored_until';
+interface StateRow {
+  status: IssueStatus;
+  event_count: string;
+  resolved_at: Date | null;
+  resolved_in_release: string | null;
+  ignored_until: IgnoreCondition | null;
 }

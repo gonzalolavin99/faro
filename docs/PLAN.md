@@ -47,7 +47,7 @@ It is intentionally smaller than commercial tools: one Node service + PostgreSQL
 | **Fingerprint** | Hash that decides which issue an event belongs to. |
 | **Issue** | Group of events with the same fingerprint (or merged fingerprints). Status `unresolved` / `resolved` / `ignored`, first/last seen, counts. |
 | **Release** | Version string of the app; source maps are uploaded per release. Ordered by semver when both parse, otherwise by first-seen time. |
-| **Regression** | A `resolved` issue receiving a new event in a release newer than the one it was resolved in. |
+| **Regression** | A `resolved` issue receiving a new event after its resolution; for "resolve in next release", only from a release newer than the recorded one (ADR 0006). |
 | **Spike** | Event rate for an issue above a threshold vs its baseline. |
 | **Breadcrumb** | Short trail of what happened before the error (navigation, console, fetch, custom). |
 
@@ -283,8 +283,8 @@ In one transaction:
 - `INSERT … ON CONFLICT (project_id, fingerprint) DO UPDATE SET last_seen, event_count = event_count + 1, …`
 - Insert event into the day partition.
 - Maintain hourly counters (`issue_counts_hourly(issue_id, hour, count)`) for charts and spikes, and top tag values (`issue_tag_values`).
-- If issue was `resolved` and the event's release is newer than `resolved_in_release` (ordering per §2 / ADR 0006) → set `unresolved`, mark **regression**.
-- If issue is `ignored` with "until N events/until date", re-open when the condition is met.
+- If issue was `resolved` and the event arrived after the resolution (and, with `resolved_in_release`, comes from a newer release; ordering per §2 / ADR 0006) → set `unresolved`, mark **regression**.
+- If issue is `ignored` with "until N events" (absolute `event_count`) or "until date", re-open when the first condition is met. Times come from the events (receive/occurred), never the wall clock.
 - Write alert candidates to `alert_outbox` in the same transaction (transactional outbox: no alert is lost or sent for a rolled-back event).
 
 Concurrency: many workers may hit the same fingerprint — the upsert must be race-free (test with parallel workers). To limit hot-row contention during spikes the worker **aggregates per batch** (same issue in one batch → one `UPDATE … + n`). Lock ordering is by `issue_id` to avoid deadlocks.
@@ -444,7 +444,7 @@ One task = one PR titled `FA-xx: …`, tests included, CI green, dependencies me
 | FA-16 | Issues API: list/filter/cursor, detail, events, counts, tags, status changes, merge; OpenAPI | FA-15, FA-10 | API tests | ✅ |
 | FA-17 | Dashboard scaffold (auth, layout, theme) + issues list; `web` role serves it with CSP | FA-16 | Component tests; a11y lint clean; WCAG AA contrast test; API contract test | ✅ |
 | FA-18 | Issue detail screen (stack, breadcrumbs, tags, events, trend) + triage actions | FA-17 | XSS payload test (every field); lint bans `dangerouslySetInnerHTML` | ✅ |
-| FA-19 | Regressions + ignore conditions; ADR 0006 | FA-10, FA-14 | Tests per transition | ⬜ |
+| FA-19 | Regressions + ignore conditions (absolute event count, date) + resolve in next release; ADR 0006 | FA-10, FA-14 | Tests per transition (pure, fake clock) + worker races | ✅ |
 | FA-20 | Alert rules + outbox + webhook (HMAC, SSRF guard) + file sink + throttling + spike detection | FA-19 | Tests with fake clock | ⬜ |
 | FA-21 | Retention + partition maintenance job | FA-07 | Drops old partitions in test | ⬜ |
 | FA-22 | Redis queue implementation passing the contract suite + Redis rate limiter | FA-08 | Same suite green | ⬜ |
@@ -513,4 +513,6 @@ Review of r1 by role, as a full software team would do it. Every item below is a
 | Product (FA-18) | The detail screen could show an issue but not act on it, although the status API (resolve, in next release, ignore until N / date, reopen) existed. | Triage actions on the detail screen; the list and tab counts refresh. Assignment needs a member picker: FA-23. |
 | Security / QA (FA-18) | "XSS payload test" covered only the title in practice. | One test puts payloads in every rendered field (title, culprit, exception chain, frames, raw stack, breadcrumbs and their data, context incl. a `javascript:` URL, tags, extra, events list, tag distribution) and checks no element, link or handler is created; ESLint forbids `dangerouslySetInnerHTML` in the dashboard. |
 | UX (FA-18) | Client-side navigation left focus where it was. | Focus moves to the main content on route changes; the selected event and trend range live in the URL. |
+| Architect (FA-19) | "Newer event" was undefined: queue backlog and offline clients would re-open fixed bugs, and "latest release" by insert time picked hotfixes of old lines. | ADR 0006: received after the resolution and not captured >5 min before it; semver-first release order, also for "resolve in next release". |
+| QA (FA-19) | Transitions needed a clock to test and could race between workers. | Pure decision function fed with event times (fake clock); transition reported once under parallel workers; batches return transitions for FA-20. |
 | Backend (FA-14) | Multipart upload added a dependency and made retries all-or-nothing; scopes differed between §2 and the API. | One `PUT` per map (§7.2); scopes `releases:write`, `sourcemaps:write`, `project:read` everywhere. |

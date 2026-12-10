@@ -355,6 +355,26 @@ describe.skipIf(!hasTestDb)('issues API', () => {
     expect(r.json<{ error: { code: string } }>().error.code).toBe('no_release');
   });
 
+  it('"resolve in next release" records the newest release by semver, not the last seen', async () => {
+    const pid = (await createProject(t.db, { slug: 'semver', name: 'Semver' })).id;
+    await t.db
+      .insertInto('project_members')
+      .values({ project_id: pid, user_id: member.id, role: 'member' })
+      .execute();
+    await ingest([event({ fn: 'semver', release: 'app@2.0.0' })], pid);
+    await ingest([event({ fn: 'semver', release: 'app@1.9.1' })], pid); // hotfix, seen later
+    const issue = await t.db
+      .selectFrom('issues')
+      .select('id')
+      .where('project_id', '=', pid)
+      .executeTakeFirstOrThrow();
+    const r = await post(`/api/v1/issues/${issue.id}/status`, {
+      status: 'resolved',
+      inNextRelease: true,
+    });
+    expect(r.json<Issue>().resolvedInRelease).toBe('app@2.0.0');
+  });
+
   it('assigns to project members only', async () => {
     const id = byTitle.get('RangeError') ?? '';
     const patch = (assigneeId: string | null) =>

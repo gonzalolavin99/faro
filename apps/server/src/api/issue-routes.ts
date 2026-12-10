@@ -4,7 +4,11 @@ import { z } from 'zod';
 import type { Database, IgnoreCondition, IssuesTable, IssueStatus } from '../db/schema.js';
 import { ApiError, notFound } from '../http-error.js';
 import type { ApiOptions } from './index.js';
+import { newestRelease } from '../releases/order.js';
 import { audit, idParam, parse, requireProject, requireUser } from './shared.js';
+
+/** Releases compared when resolving "in next release". */
+const RELEASES_CONSIDERED = 500;
 
 // ---- schemas (exported for the OpenAPI document) ----
 
@@ -492,18 +496,25 @@ export function issueRoutes(app: FastifyInstance, opts: ApiOptions): void {
       if (body.status === 'resolved') {
         let inRelease: string | null = null;
         if (body.inNextRelease) {
-          const latest = await trx
+          // The newest release by release order (semver, else first seen; ADR 0006) among the
+          // most recently seen ones: a hotfix of an old line must not become the baseline.
+          const recent = await trx
             .selectFrom('releases')
-            .select('version')
+            .select(['version', 'created_at', 'id'])
             .where('project_id', '=', issue.project_id)
             .orderBy('created_at', 'desc')
             .orderBy('id', 'desc')
-            .limit(1)
-            .executeTakeFirst();
-          if (!latest) {
+            .limit(RELEASES_CONSIDERED)
+            .execute();
+          const seen = new Map(recent.map((r) => [r.version, { at: r.created_at, id: r.id }]));
+          const latest = newestRelease(
+            recent.map((r) => r.version),
+            (v) => seen.get(v),
+          );
+          if (latest === undefined) {
             throw new ApiError(400, 'no_release', 'This project has no release yet');
           }
-          inRelease = latest.version;
+          inRelease = latest;
           details = { inRelease };
         }
         set = {

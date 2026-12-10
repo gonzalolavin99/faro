@@ -97,8 +97,8 @@ Every member of a project can read and triage its issues. Issues of other projec
 | POST | `/issues/merge` | `{ issueIds, into? }`: same project only |
 
 - Cursors are opaque and tied to their `sort`; a cursor from another sort answers `400 invalid_cursor`. Pages are keyset-based: stable while new events arrive.
-- **Resolve in next release** records the project's latest release; events from it or older releases will not re-open the issue (regressions, FA-19). It needs at least one release (`400 no_release`).
-- **Ignore** without conditions is forever. `untilEvents: N` stores the absolute event count to re-open at; `untilDate` re-opens on the first event after that time (applied by the worker, FA-19).
+- **Resolve** re-opens the issue as a **regression** (`regressedAt`) on the first event received after the resolution, unless it was captured more than 5 minutes before it (late deliveries). **Resolve in next release** records the project's newest release (semver order, else first seen: [ADR 0006](adr/0006-release-ordering-and-issue-transitions.md)); only events of a newer release re-open it, events without a release never do. It needs at least one release (`400 no_release`).
+- **Ignore** without conditions is forever. `untilEvents: N` stores the absolute event count to re-open at (current count + N); `untilDate` re-opens on the first event received at or after that time; with both, the first one met. Re-opening clears the conditions and is not a regression.
 - **Merge** moves fingerprints, events, hourly counts and tag values to the kept issue (`into`, default the first id) and deletes the others; later events with any of the fingerprints join the kept issue. If the worker races a merge, it follows the new alias instead of keeping a duplicate issue.
 
 ## Audit log
