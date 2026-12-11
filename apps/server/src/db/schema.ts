@@ -190,6 +190,58 @@ export interface ReleasesTable {
   created_at: DefaultTimestamp;
 }
 
+export type AlertTrigger = 'new_issue' | 'regression' | 'spike';
+export type AlertKind = AlertTrigger | 'test';
+
+export interface AlertConditions {
+  /** Only events of this environment. */
+  environment?: string;
+  /** Only issues/events at this level or above. */
+  minLevel?: IssueLevel;
+  /** Spike rules: ≥ count events in windowMinutes and ≥ factor × the 24 h average rate. */
+  spike?: { count: number; windowMinutes: number; factor: number };
+}
+
+export type AlertAction = { type: 'webhook'; url: string } | { type: 'file'; file: string };
+
+export interface AlertRulesTable {
+  id: Id;
+  project_id: BigIntRef;
+  name: string;
+  trigger: AlertTrigger;
+  conditions: Json<AlertConditions>;
+  action: Json<AlertAction>;
+  secret: string | null;
+  throttle_minutes: ColumnType<number, number | undefined, number>;
+  enabled: ColumnType<boolean, boolean | undefined, boolean>;
+  created_at: DefaultTimestamp;
+  created_by: BigIntRef | null;
+}
+
+export type DeliveryState = 'pending' | 'sent' | 'failed';
+
+export interface AlertOutboxTable {
+  id: Id;
+  project_id: BigIntRef;
+  rule_id: BigIntRef;
+  issue_id: BigIntRef | null;
+  kind: AlertKind;
+  payload: Json;
+  state: ColumnType<DeliveryState, DeliveryState | undefined, DeliveryState>;
+  attempts: ColumnType<number, number | undefined, number>;
+  next_attempt_at: DefaultTimestamp;
+  locked_until: Timestamp | null;
+  last_error: string | null;
+  created_at: DefaultTimestamp;
+  sent_at: Timestamp | null;
+}
+
+export interface AlertThrottleTable {
+  rule_id: BigIntRef;
+  issue_id: BigIntRef;
+  last_fired_at: Timestamp;
+}
+
 export interface SourcemapsTable {
   id: Id;
   release_id: BigIntRef;
@@ -217,4 +269,7 @@ export interface Database {
   audit_log: AuditLogTable;
   releases: ReleasesTable;
   sourcemaps: SourcemapsTable;
+  alert_rules: AlertRulesTable;
+  alert_outbox: AlertOutboxTable;
+  alert_throttle: AlertThrottleTable;
 }

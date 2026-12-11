@@ -2887,6 +2887,988 @@
           }
         }
       }
+    },
+    "/api/v1/projects/{projectId}/alert-rules": {
+      "get": {
+        "summary": "Alert rules (owners)",
+        "tags": [
+          "alerts"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "trigger": {
+                            "type": "string",
+                            "enum": [
+                              "new_issue",
+                              "regression",
+                              "spike"
+                            ]
+                          },
+                          "conditions": {
+                            "type": "object",
+                            "properties": {
+                              "environment": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "minLevel": {
+                                "description": "Only this level and above",
+                                "type": "string",
+                                "enum": [
+                                  "fatal",
+                                  "error",
+                                  "warning",
+                                  "info"
+                                ]
+                              },
+                              "spike": {
+                                "description": "Required for spike rules",
+                                "type": "object",
+                                "properties": {
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 1000000,
+                                    "description": "At least this many events…"
+                                  },
+                                  "windowMinutes": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 1440,
+                                    "description": "…within this many minutes…"
+                                  },
+                                  "factor": {
+                                    "type": "number",
+                                    "minimum": 1,
+                                    "maximum": 1000,
+                                    "description": "…and this many times the usual (24 h) rate"
+                                  }
+                                },
+                                "required": [
+                                  "count",
+                                  "windowMinutes",
+                                  "factor"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "action": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "webhook"
+                                  },
+                                  "url": {
+                                    "type": "string",
+                                    "maxLength": 2000,
+                                    "format": "uri"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "url"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "file"
+                                  },
+                                  "file": {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "file"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "throttleMinutes": {
+                            "type": "number"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "secretSet": {
+                            "type": "boolean"
+                          },
+                          "secret": {
+                            "description": "Webhook signing secret: only on create and rotation",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "trigger",
+                          "conditions",
+                          "action",
+                          "throttleMinutes",
+                          "enabled",
+                          "createdAt",
+                          "secretSet"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "rules"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create an alert rule; a webhook secret is returned once (owners)",
+        "tags": [
+          "alerts"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "trigger": {
+                      "type": "string",
+                      "enum": [
+                        "new_issue",
+                        "regression",
+                        "spike"
+                      ]
+                    },
+                    "conditions": {
+                      "type": "object",
+                      "properties": {
+                        "environment": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "minLevel": {
+                          "description": "Only this level and above",
+                          "type": "string",
+                          "enum": [
+                            "fatal",
+                            "error",
+                            "warning",
+                            "info"
+                          ]
+                        },
+                        "spike": {
+                          "description": "Required for spike rules",
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1000000,
+                              "description": "At least this many events…"
+                            },
+                            "windowMinutes": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1440,
+                              "description": "…within this many minutes…"
+                            },
+                            "factor": {
+                              "type": "number",
+                              "minimum": 1,
+                              "maximum": 1000,
+                              "description": "…and this many times the usual (24 h) rate"
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "windowMinutes",
+                            "factor"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "action": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "webhook"
+                            },
+                            "url": {
+                              "type": "string",
+                              "maxLength": 2000,
+                              "format": "uri"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "url"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "file"
+                            },
+                            "file": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "file"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "throttleMinutes": {
+                      "type": "number"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "secretSet": {
+                      "type": "boolean"
+                    },
+                    "secret": {
+                      "description": "Webhook signing secret: only on create and rotation",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "trigger",
+                    "conditions",
+                    "action",
+                    "throttleMinutes",
+                    "enabled",
+                    "createdAt",
+                    "secretSet"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "trigger": {
+                    "type": "string",
+                    "enum": [
+                      "new_issue",
+                      "regression",
+                      "spike"
+                    ]
+                  },
+                  "conditions": {
+                    "default": {},
+                    "type": "object",
+                    "properties": {
+                      "environment": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "minLevel": {
+                        "description": "Only this level and above",
+                        "type": "string",
+                        "enum": [
+                          "fatal",
+                          "error",
+                          "warning",
+                          "info"
+                        ]
+                      },
+                      "spike": {
+                        "description": "Required for spike rules",
+                        "type": "object",
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1000000,
+                            "description": "At least this many events…"
+                          },
+                          "windowMinutes": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1440,
+                            "description": "…within this many minutes…"
+                          },
+                          "factor": {
+                            "type": "number",
+                            "minimum": 1,
+                            "maximum": 1000,
+                            "description": "…and this many times the usual (24 h) rate"
+                          }
+                        },
+                        "required": [
+                          "count",
+                          "windowMinutes",
+                          "factor"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "action": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "webhook"
+                          },
+                          "url": {
+                            "type": "string",
+                            "maxLength": 2000,
+                            "format": "uri"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "url"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "file"
+                          },
+                          "file": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "file"
+                        ]
+                      }
+                    ]
+                  },
+                  "throttleMinutes": {
+                    "default": 60,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10080
+                  },
+                  "enabled": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "trigger",
+                  "action"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/alert-rules/{ruleId}": {
+      "patch": {
+        "summary": "Change an alert rule or rotate its secret (owners)",
+        "tags": [
+          "alerts"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "trigger": {
+                      "type": "string",
+                      "enum": [
+                        "new_issue",
+                        "regression",
+                        "spike"
+                      ]
+                    },
+                    "conditions": {
+                      "type": "object",
+                      "properties": {
+                        "environment": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "minLevel": {
+                          "description": "Only this level and above",
+                          "type": "string",
+                          "enum": [
+                            "fatal",
+                            "error",
+                            "warning",
+                            "info"
+                          ]
+                        },
+                        "spike": {
+                          "description": "Required for spike rules",
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1000000,
+                              "description": "At least this many events…"
+                            },
+                            "windowMinutes": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1440,
+                              "description": "…within this many minutes…"
+                            },
+                            "factor": {
+                              "type": "number",
+                              "minimum": 1,
+                              "maximum": 1000,
+                              "description": "…and this many times the usual (24 h) rate"
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "windowMinutes",
+                            "factor"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "action": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "webhook"
+                            },
+                            "url": {
+                              "type": "string",
+                              "maxLength": 2000,
+                              "format": "uri"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "url"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "file"
+                            },
+                            "file": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "file"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "throttleMinutes": {
+                      "type": "number"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "secretSet": {
+                      "type": "boolean"
+                    },
+                    "secret": {
+                      "description": "Webhook signing secret: only on create and rotation",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "trigger",
+                    "conditions",
+                    "action",
+                    "throttleMinutes",
+                    "enabled",
+                    "createdAt",
+                    "secretSet"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "conditions": {
+                    "type": "object",
+                    "properties": {
+                      "environment": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "minLevel": {
+                        "description": "Only this level and above",
+                        "type": "string",
+                        "enum": [
+                          "fatal",
+                          "error",
+                          "warning",
+                          "info"
+                        ]
+                      },
+                      "spike": {
+                        "description": "Required for spike rules",
+                        "type": "object",
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1000000,
+                            "description": "At least this many events…"
+                          },
+                          "windowMinutes": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1440,
+                            "description": "…within this many minutes…"
+                          },
+                          "factor": {
+                            "type": "number",
+                            "minimum": 1,
+                            "maximum": 1000,
+                            "description": "…and this many times the usual (24 h) rate"
+                          }
+                        },
+                        "required": [
+                          "count",
+                          "windowMinutes",
+                          "factor"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "action": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "webhook"
+                          },
+                          "url": {
+                            "type": "string",
+                            "maxLength": 2000,
+                            "format": "uri"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "url"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "file"
+                          },
+                          "file": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "file"
+                        ]
+                      }
+                    ]
+                  },
+                  "throttleMinutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10080
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "rotateSecret": {
+                    "description": "Issue a new webhook secret (shown once)",
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete an alert rule and its pending deliveries (owners)",
+        "tags": [
+          "alerts"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/alert-rules/{ruleId}/test": {
+      "post": {
+        "summary": "Queue a test delivery (owners)",
+        "tags": [
+          "alerts"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deliveryId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "deliveryId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/alert-deliveries": {
+      "get": {
+        "summary": "Recent alert deliveries with their state and last error (owners)",
+        "tags": [
+          "alerts"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ruleId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

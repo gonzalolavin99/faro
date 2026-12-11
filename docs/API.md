@@ -101,6 +101,43 @@ Every member of a project can read and triage its issues. Issues of other projec
 - **Ignore** without conditions is forever. `untilEvents: N` stores the absolute event count to re-open at (current count + N); `untilDate` re-opens on the first event received at or after that time; with both, the first one met. Re-opening clears the conditions and is not a regression.
 - **Merge** moves fingerprints, events, hourly counts and tag values to the kept issue (`into`, default the first id) and deletes the others; later events with any of the fingerprints join the kept issue. If the worker races a merge, it follows the new alias instead of keeping a duplicate issue.
 
+## Alerts
+
+Owners only (webhook URLs are often secrets themselves). Rules fire on `new_issue`, `regression` (FA-19) or `spike`; the worker writes alerts to an outbox **in the same transaction** as the events that caused them, and a sender loop in the worker role delivers them (at least once).
+
+| Method | Path | |
+|---|---|---|
+| GET | `/projects/:id/alert-rules` | never includes secrets (`secretSet`) |
+| POST | `/projects/:id/alert-rules` | `{ name, trigger, conditions?, action, throttleMinutes? (60), enabled? }` → `201` with the webhook `secret`, **shown once** |
+| PATCH | `/projects/:id/alert-rules/:ruleId` | any of the above but `trigger`; `rotateSecret: true` returns a new secret |
+| DELETE | `/projects/:id/alert-rules/:ruleId` | pending deliveries of the rule are dropped |
+| POST | `/projects/:id/alert-rules/:ruleId/test` | `202 { deliveryId }`: queues a `test` delivery |
+| GET | `/projects/:id/alert-deliveries?ruleId&before&limit` | newest first: state (`pending`, `sent`, `failed`), attempts, last error |
+
+- **Conditions:** `environment` (exact), `minLevel` (`info` < `warning` < `error` < `fatal`), and for spike rules `spike: { count, windowMinutes, factor }`: at least `count` events in the last `windowMinutes` **and** at least `factor` × the issue's usual rate for a window that long (from the 24 hours before the window). For spikes the level applies to the issue and the environment to the counted events.
+- **Throttle:** one alert per rule and issue per `throttleMinutes` (0 = no throttle); atomic, so concurrent workers cannot both fire.
+- **Actions:** `{ type: 'webhook', url }` (http/https, no `user:password@`) or `{ type: 'file', file }`: JSON lines appended to `<FARO_ALERT_FILE_DIR>/<file>` (a plain file name; file sinks are refused while the operator has not set the directory).
+- **Delivery:** `POST` with a JSON body, 10 s timeout (`FARO_ALERT_TIMEOUT_MS`), redirects not followed, any non-2xx is a failure. Retries back off 30 s, 1 min, 2 min … (max 1 h) up to `FARO_ALERT_MAX_ATTEMPTS` (8), then the delivery is `failed`.
+- **SSRF guard:** webhooks to loopback, private, link-local (cloud metadata), CGNAT, multicast and reserved addresses are refused, checked on the address actually connected to (no DNS rebinding). `FARO_ALERT_ALLOWED_HOSTS` exempts named hosts; `FARO_ALERT_ALLOW_PRIVATE=true` turns the guard off.
+
+Webhook request:
+
+```http
+POST /your/endpoint
+content-type: application/json
+x-faro-event: new_issue            # regression | spike | test
+x-faro-delivery: 1234              # same id on every retry: deduplicate with it
+x-faro-signature: t=1765368000,v1=5f2c…   # HMAC-SHA256(secret, "<t>.<raw body>"), hex
+
+{ "id": "1234", "kind": "new_issue", "triggeredAt": "…", "url": "https://faro.example/issues/42",
+  "project": { "id", "slug", "name" }, "rule": { "id", "name" },
+  "issue": { "id", "title", "culprit", "level", "status", "eventCount", "firstSeen", "lastSeen", "firstRelease", "lastRelease" },
+  "event": { "eventId", "level", "environment", "release" },            // new_issue, regression
+  "spike": { "count", "windowMinutes", "baselinePerWindow" } }        // spike
+```
+
+Verify before trusting it: recompute the HMAC over the **raw** body with the rule's secret, compare in constant time, and reject timestamps more than 5 minutes old (replays). Reference implementation: `verifySignature` in `apps/server/src/alerts/deliver.ts`. `url` is present when the server has `FARO_PUBLIC_URL`.
+
 ## Audit log
 
-Every administrative change is recorded with the actor, target and details: `auth.setup`, `user.create`, `user.update`, `user.password_change`, `project.create`, `project.update`, `member.set`, `member.remove`, `key.create`, `key.revoke`, `token.create`, `token.revoke`, `release.create`, `sourcemap.upload` (with `via: user|token`), `issue.resolve`, `issue.ignore`, `issue.reopen`, `issue.assign`, `issue.merge`. Entries survive the deletion of their user or project.
+Every administrative change is recorded with the actor, target and details: `auth.setup`, `user.create`, `user.update`, `user.password_change`, `project.create`, `project.update`, `member.set`, `member.remove`, `key.create`, `key.revoke`, `token.create`, `token.revoke`, `release.create`, `sourcemap.upload` (with `via: user|token`), `issue.resolve`, `issue.ignore`, `issue.reopen`, `issue.assign`, `issue.merge`, `alert_rule.create`, `alert_rule.update`, `alert_rule.delete`, `alert_rule.test`. Entries survive the deletion of their user or project.

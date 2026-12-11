@@ -52,6 +52,23 @@ const configSchema = z.object({
   FARO_SOURCEMAP_MAX_FILE_MB: z.coerce.number().positive().default(20),
   FARO_SOURCEMAP_MAX_RELEASE_MB: z.coerce.number().positive().default(50),
   FARO_SOURCEMAP_CACHE_MB: z.coerce.number().positive().default(256),
+  /** Directory for file-sink alerts; file sinks are disabled without it. */
+  FARO_ALERT_FILE_DIR: z.string().optional(),
+  /** Allow webhooks to private/loopback addresses (SSRF guard off). */
+  FARO_ALERT_ALLOW_PRIVATE: bool.default(false),
+  /** Hosts webhooks may reach even when they resolve to private addresses. */
+  FARO_ALERT_ALLOWED_HOSTS: z
+    .string()
+    .default('')
+    .transform((s) =>
+      s
+        .split(',')
+        .map((h) => h.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  FARO_ALERT_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(10_000),
+  FARO_ALERT_POLL_MS: z.coerce.number().int().min(50).max(60_000).default(2_000),
+  FARO_ALERT_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(8),
   /** Built dashboard served by the `web` role; defaults to apps/web/dist. */
   FARO_WEB_DIR: z.string().optional(),
 });
@@ -80,6 +97,16 @@ export interface Config {
   sourcemapMaxReleaseBytes: number;
   sourcemapCacheBytes: number;
   webDir: string;
+  alerts: AlertConfig;
+}
+
+export interface AlertConfig {
+  fileDir: string | undefined;
+  allowPrivate: boolean;
+  allowedHosts: string[];
+  timeoutMs: number;
+  pollMs: number;
+  maxAttempts: number;
 }
 
 export class ConfigError extends Error {
@@ -124,5 +151,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     sourcemapMaxReleaseBytes: Math.floor(c.FARO_SOURCEMAP_MAX_RELEASE_MB * 1024 * 1024),
     sourcemapCacheBytes: Math.floor(c.FARO_SOURCEMAP_CACHE_MB * 1024 * 1024),
     webDir: c.FARO_WEB_DIR ?? DEFAULT_WEB_DIR,
+    alerts: {
+      fileDir: c.FARO_ALERT_FILE_DIR,
+      allowPrivate: c.FARO_ALERT_ALLOW_PRIVATE,
+      allowedHosts: c.FARO_ALERT_ALLOWED_HOSTS,
+      timeoutMs: c.FARO_ALERT_TIMEOUT_MS,
+      pollMs: c.FARO_ALERT_POLL_MS,
+      maxAttempts: c.FARO_ALERT_MAX_ATTEMPTS,
+    },
   };
 }

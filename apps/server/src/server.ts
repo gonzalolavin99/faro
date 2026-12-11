@@ -55,6 +55,7 @@ export async function startServer(config: Config): Promise<RunningServer> {
           batchSize: config.workerBatchSize,
           logger: app.log,
           symbolicator: new Symbolicator(db, { cacheBytes: config.sourcemapCacheBytes }),
+          alerts: { config: config.alerts, publicUrl: config.publicUrl },
         })
       : undefined;
     let closing: Promise<void> | undefined;

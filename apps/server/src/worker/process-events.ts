@@ -8,6 +8,7 @@ import type { EventJobPayload } from '../ingest/index.js';
 import type { ProjectCache } from '../ingest/index.js';
 import type { Job } from '../queue/index.js';
 import type { Symbolicator } from '../sourcemaps/symbolicate.js';
+import { queueAlerts, type AlertSignal, type TouchedIssue } from '../alerts/outbox.js';
 import { compareReleases, loadFirstSeen } from '../releases/order.js';
 import { REPROCESS_JOB_KIND, reprocessRelease, type ReprocessJobPayload } from './reprocess.js';
 import { decideTransition, type IssueState, type Transition } from './transitions.js';
@@ -35,6 +36,8 @@ export interface IssueTransition {
 export interface BatchOutcome {
   processed: ProcessedEvent[];
   transitions: IssueTransition[];
+  /** Alerts written to the outbox. */
+  alerts: number;
   duplicates: string[];
   /** Jobs dropped on purpose (unknown project, malformed payload): acked, not retried. */
   dropped: string[];
@@ -86,6 +89,8 @@ const hourOf = (d: Date): string =>
 export class EventProcessor {
   private readonly knownPartitions = new Set<string>();
   private readonly knownReleases = new Set<string>();
+  /** Called after a committed batch queued alerts (wakes the alert sender). */
+  onAlertsQueued?: (() => void) | undefined;
 
   constructor(
     private readonly db: Db,
@@ -117,6 +122,7 @@ export class EventProcessor {
     const outcome: BatchOutcome = {
       processed: [],
       transitions: [],
+      alerts: 0,
       duplicates: [],
       dropped: [],
       failures: new Map(),
@@ -162,6 +168,8 @@ export class EventProcessor {
   private merge(into: BatchOutcome, r: Stored): void {
     into.processed.push(...r.processed);
     into.transitions.push(...r.transitions);
+    into.alerts += r.alerts;
+    if (r.alerts > 0) this.onAlertsQueued?.();
     into.duplicates.push(...r.duplicates);
   }
 
@@ -300,7 +308,7 @@ export class EventProcessor {
       if (fresh.has(key) && unique.get(key) === p) todo.push(p);
       else duplicates.push(p.job.id);
     }
-    if (todo.length === 0) return { processed: [], transitions: [], duplicates };
+    if (todo.length === 0) return { processed: [], transitions: [], alerts: 0, duplicates };
 
     // 2. Group by issue fingerprint; consistent lock order avoids deadlocks between workers.
     const groups = new Map<string, Group>();
@@ -336,6 +344,8 @@ export class EventProcessor {
 
     // 4. One upsert per issue with the aggregated count.
     const processed: ProcessedEvent[] = [];
+    const signals: AlertSignal[] = [];
+    const touched = new Map<string, TouchedIssue>();
     const reopenable = new Map<string, { projectId: string; state: StateRow; items: Prepared[] }>();
     for (const g of ordered) {
       const first = g.items.reduce((a, b) => (a.occurredAt <= b.occurredAt ? a : b));
@@ -397,6 +407,12 @@ export class EventProcessor {
           state,
           items: [...(seen?.items ?? []), ...g.items],
         });
+      }
+      if (newIssue) signals.push(signal('new_issue', issueId, first, first.receivedAt));
+      const latest = g.items.reduce((a, b) => (a.receivedAt >= b.receivedAt ? a : b));
+      const prev = touched.get(issueId);
+      if (!prev || prev.at < latest.receivedAt) {
+        touched.set(issueId, { projectId: g.projectId, issueId, at: latest.receivedAt });
       }
       for (const p of g.items) {
         processed.push({
@@ -479,7 +495,16 @@ export class EventProcessor {
         )
         .execute();
     }
-    return { processed, transitions, duplicates };
+    // 7. Alerts, in this transaction (transactional outbox: PLAN §7.4, §7.5).
+    for (const tr of transitions) {
+      if (tr.kind !== 'regressed') continue;
+      const cause = reopenable
+        .get(tr.issueId)
+        ?.items.find((p) => p.receivedAt.getTime() === tr.at.getTime());
+      if (cause) signals.push(signal('regression', tr.issueId, cause, tr.at));
+    }
+    const alerts = await queueAlerts(trx, signals, [...touched.values()]);
+    return { processed, transitions, alerts, duplicates };
   }
 
   /** Regressions and ignore conditions (PLAN §7.4, ADR 0006), inside the batch transaction. */
@@ -529,7 +554,25 @@ export class EventProcessor {
   }
 }
 
-type Stored = Pick<BatchOutcome, 'processed' | 'transitions' | 'duplicates'>;
+type Stored = Pick<BatchOutcome, 'processed' | 'transitions' | 'alerts' | 'duplicates'>;
+
+const signal = (
+  kind: AlertSignal['kind'],
+  issueId: string,
+  p: Prepared,
+  at: Date,
+): AlertSignal => ({
+  kind,
+  projectId: p.projectId,
+  issueId,
+  at,
+  event: {
+    eventId: p.event.eventId,
+    level: p.event.level,
+    environment: p.event.environment ?? null,
+    release: p.event.release ?? null,
+  },
+});
 
 /** Issue columns the transitions need, returned by the count updates. */
 const STATE_COLUMNS = 'status, event_count, resolved_at, resolved_in_release, ignored_until';

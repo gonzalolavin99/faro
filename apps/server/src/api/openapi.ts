@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { createRuleBody, deliveriesQuery, ruleSchema, updateRuleBody } from './alert-routes.js';
 import { loginBody, passwordBody, setupBody } from './auth-routes.js';
 import {
   assignBody,
@@ -349,6 +350,58 @@ export const ROUTES: RouteDoc[] = [
     auth: 'session',
     body: mergeBody,
     response: issueSchema,
+  },
+  {
+    method: 'get',
+    path: '/projects/:projectId/alert-rules',
+    summary: 'Alert rules (owners)',
+    tag: 'alerts',
+    auth: 'session',
+    response: z.object({ rules: z.array(ruleSchema) }),
+  },
+  {
+    method: 'post',
+    path: '/projects/:projectId/alert-rules',
+    summary: 'Create an alert rule; a webhook secret is returned once (owners)',
+    tag: 'alerts',
+    auth: 'session',
+    body: createRuleBody,
+    response: ruleSchema,
+    status: 201,
+  },
+  {
+    method: 'patch',
+    path: '/projects/:projectId/alert-rules/:ruleId',
+    summary: 'Change an alert rule or rotate its secret (owners)',
+    tag: 'alerts',
+    auth: 'session',
+    body: updateRuleBody,
+    response: ruleSchema,
+  },
+  {
+    method: 'delete',
+    path: '/projects/:projectId/alert-rules/:ruleId',
+    summary: 'Delete an alert rule and its pending deliveries (owners)',
+    tag: 'alerts',
+    auth: 'session',
+    status: 204,
+  },
+  {
+    method: 'post',
+    path: '/projects/:projectId/alert-rules/:ruleId/test',
+    summary: 'Queue a test delivery (owners)',
+    tag: 'alerts',
+    auth: 'session',
+    response: z.object({ deliveryId: z.string() }),
+    status: 202,
+  },
+  {
+    method: 'get',
+    path: '/projects/:projectId/alert-deliveries',
+    summary: 'Recent alert deliveries with their state and last error (owners)',
+    tag: 'alerts',
+    auth: 'session',
+    query: deliveriesQuery,
   },
 ];
 

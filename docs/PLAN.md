@@ -291,7 +291,7 @@ Concurrency: many workers may hit the same fingerprint — the upsert must be ra
 
 ### 7.5 Alerts
 
-Rules per project: `new_issue`, `regression`, `spike (≥ X events in Y minutes and ≥ Z× the 24h hourly average)`. Filters: environment, level. Actions: **webhook** (POST JSON, `X-Faro-Signature: t=<ts>,v1=<hmac-sha256>` with timestamp to prevent replay, retries with backoff, 10 s timeout, SSRF guard: private IP ranges blocked unless allowed by config) and **file sink** (writes JSON lines to a local file — handy for tests and offline demos). Throttle: same rule + issue at most once per configurable window. A sender loop drains `alert_outbox`.
+Rules per project: `new_issue`, `regression`, `spike (≥ X events in Y minutes and ≥ Z× the usual rate, from the 24 h before the window)`. Filters: environment, level. Actions: **webhook** (POST JSON, `X-Faro-Signature: t=<ts>,v1=<hmac-sha256>` with timestamp to prevent replay, retries with backoff, 10 s timeout, SSRF guard: private IP ranges blocked unless allowed by config) and **file sink** (writes JSON lines to a local file — handy for tests and offline demos). Throttle: same rule + issue at most once per configurable window (one atomic upsert in `alert_throttle`). A sender loop in the worker role drains `alert_outbox` with `SKIP LOCKED` (at-least-once; receivers dedupe on `x-faro-delivery`). File sinks only write inside the operator's `FARO_ALERT_FILE_DIR`. Rules and deliveries are owner-only API (`docs/API.md` § Alerts); the screen is FA-23.
 
 ---
 
@@ -445,8 +445,8 @@ One task = one PR titled `FA-xx: …`, tests included, CI green, dependencies me
 | FA-17 | Dashboard scaffold (auth, layout, theme) + issues list; `web` role serves it with CSP | FA-16 | Component tests; a11y lint clean; WCAG AA contrast test; API contract test | ✅ |
 | FA-18 | Issue detail screen (stack, breadcrumbs, tags, events, trend) + triage actions | FA-17 | XSS payload test (every field); lint bans `dangerouslySetInnerHTML` | ✅ |
 | FA-19 | Regressions + ignore conditions (absolute event count, date) + resolve in next release; ADR 0006 | FA-10, FA-14 | Tests per transition (pure, fake clock) + worker races | ✅ |
-| FA-20 | Alert rules + outbox + webhook (HMAC, SSRF guard) + file sink + throttling + spike detection | FA-19 | Tests with fake clock | ⬜ |
-| FA-21 | Retention + partition maintenance job | FA-07 | Drops old partitions in test | ⬜ |
+| FA-20 | Alert rules API + outbox + webhook (HMAC, SSRF guard) + file sink + throttling + spike detection | FA-19 | Tests with fake clock; SSRF, signature, retry and race tests | ✅ |
+| FA-21 | Retention + partition maintenance job; also prunes expired sessions (`pruneSessions`), old `event_dedupe` rows and old sent/failed alert deliveries | FA-07 | Drops old partitions in test | ⬜ |
 | FA-22 | Redis queue implementation passing the contract suite + Redis rate limiter | FA-08 | Same suite green | ⬜ |
 | FA-23 | Releases + alert rules + settings/keys/tokens screens + onboarding | FA-17 | Component tests | ⬜ |
 | FA-24 | Full Playwright E2E (§12) | FA-18, FA-20 | Green in CI | ⬜ |
@@ -515,4 +515,6 @@ Review of r1 by role, as a full software team would do it. Every item below is a
 | UX (FA-18) | Client-side navigation left focus where it was. | Focus moves to the main content on route changes; the selected event and trend range live in the URL. |
 | Architect (FA-19) | "Newer event" was undefined: queue backlog and offline clients would re-open fixed bugs, and "latest release" by insert time picked hotfixes of old lines. | ADR 0006: received after the resolution and not captured >5 min before it; semver-first release order, also for "resolve in next release". |
 | QA (FA-19) | Transitions needed a clock to test and could race between workers. | Pure decision function fed with event times (fake clock); transition reported once under parallel workers; batches return transitions for FA-20. |
+| Security (FA-20) | A file sink with a free path would let any project owner write files on the server; webhook URLs (often secret tokens) were readable by members; SSRF checks before connecting are bypassable by DNS rebinding and redirects. | File sinks only inside the operator's `FARO_ALERT_FILE_DIR`, by file name; alert API owner-only, secrets shown once; the guard runs in the connection's own DNS lookup, IP literals checked too, redirects never followed. |
+| Backend / SRE (FA-20) | Spike detection on every batch would add queries exactly when the system is busiest; at-least-once delivery needs an id. | Throttle checked before counting; baseline excludes the window; `x-faro-delivery` id stable across retries; exponential backoff to a final `failed` state visible in `/alert-deliveries`; outbox pruning added to FA-21. |
 | Backend (FA-14) | Multipart upload added a dependency and made retries all-or-nothing; scopes differed between §2 and the API. | One `PUT` per map (§7.2); scopes `releases:write`, `sourcemaps:write`, `project:read` everywhere. |

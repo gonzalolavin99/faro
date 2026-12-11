@@ -6,6 +6,7 @@ import type { Db } from '../db/index.js';
 import { ApiError } from '../http-error.js';
 import type { ProjectCache, RateLimiter } from '../ingest/index.js';
 import type { Queue } from '../queue/index.js';
+import { alertRoutes } from './alert-routes.js';
 import { authRoutes } from './auth-routes.js';
 import { issueRoutes } from './issue-routes.js';
 import { buildOpenApi } from './openapi.js';
@@ -71,6 +72,7 @@ export function apiRoutes(app: FastifyInstance, opts: ApiOptions): Promise<void>
   userRoutes(app, opts);
   projectRoutes(app, opts);
   issueRoutes(app, opts);
+  alertRoutes(app, opts);
 
   let openapi: Record<string, unknown> | undefined;
   app.get('/openapi.json', () => (openapi ??= buildOpenApi()));
